@@ -37,7 +37,12 @@ describe('readRegistryVaultBalances', () => {
     };
     const balances = await readRegistryVaultBalances(
       publicClient as never,
-      '0x00000000000000000000000000000000000000a1'
+      '0x00000000000000000000000000000000000000a1',
+      {
+        [weth.address.toLowerCase()]: 18,
+        [usdc.address.toLowerCase()]: 6,
+        [cbbtc.address.toLowerCase()]: 8,
+      }
     );
     expect(balances![weth.address.toLowerCase()]).toEqual({ shares: BigInt(0), assets: BigInt(0) });
     expect(balances![cbbtc.address.toLowerCase()]).toEqual({ shares: BigInt(0), assets: BigInt(0) });

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
-import { isValidEthereumAddress, findVaultByAddress } from '@/lib/vault-utils';
-import { getAssetDecimalsForSymbol, morphoAmountToDecimal, morphoAmountToRaw, normalizeMorphoShares, rawAmountToDecimal } from '@/lib/asset-decimals';
+import { isValidEthereumAddress } from '@/lib/vault-utils';
+import { morphoAmountToDecimal, morphoAmountToRaw, normalizeMorphoShares, rawAmountToDecimal } from '@/lib/asset-decimals';
 import { isValidChainId, isValidPeriod, MIN_VALID_TIMESTAMP, PERIOD_SECONDS, finalizePositionHistory, MORPHO_RATE_LIMIT_BODY, bucketSeconds, POSITION_LOOKBACK } from '@/lib/api-utils';
-import { BASE_CHAIN_ID, STABLECOIN_SYMBOLS } from '@/lib/constants';
+import { BASE_CHAIN_ID } from '@/lib/constants';
 import { isMorphoRestNotFound, isMorphoRestRateLimited } from '@/lib/morpho-rest';
 import { getRestVault, toBigInt, tryGetRestTokenPriceUsd } from '@/lib/morpho-rest-data';
 import { fetchPosition, fetchPositionHistory } from '@/lib/morpho-rest-wallet';
@@ -95,7 +95,7 @@ export async function GET(
         // the 30d series, so its last 7 days come from the hourly `seven_days` lookback.
         period === '30d' ? fetchPositionHistory(chainId, address, userAddress, 'seven_days') : Promise.resolve([]),
         fetchPosition(chainId, address, userAddress),
-        getRestVault(chainId, address).catch(() => null),
+        getRestVault(chainId, address),
       ]);
       points = mergeHourlyTail(points, hourly);
     } catch (error) {
@@ -117,13 +117,10 @@ export async function GET(
       throw error;
     }
 
-    const registryVault = findVaultByAddress(address);
-    const assetSymbol = registryVault?.symbol ?? vault?.asset.symbol ?? 'UNKNOWN';
-    const assetDecimals = vault?.asset.decimals ?? getAssetDecimalsForSymbol(assetSymbol);
-    // USD uses today's price for every point: REST has no historical prices.
-    const price =
-      (vault ? await tryGetRestTokenPriceUsd(chainId, vault.asset.address) : null) ??
-      (STABLECOIN_SYMBOLS.includes(assetSymbol.toUpperCase() as (typeof STABLECOIN_SYMBOLS)[number]) ? 1 : 0);
+    const assetDecimals = vault.asset.decimals;
+    // USD uses today's Morpho price for every point (REST has no historical prices). A token
+    // Morpho does not price is unknown (0), never assumed.
+    const price = (await tryGetRestTokenPriceUsd(chainId, vault.asset.address)) ?? 0;
 
     const toUsd = (raw: string) => rawAmountToDecimal(toBigInt(raw), assetDecimals) * price;
     const currentPosition = {

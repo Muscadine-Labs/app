@@ -1,7 +1,6 @@
 import { getAddress, type Address, type PublicClient } from 'viem';
 import { ERC20_BALANCE_ABI, ERC4626_ABI } from '@/lib/abis';
 import { getRegistryVaultList } from '@/lib/vaults';
-import { getAssetDecimalsForSymbol } from '@/lib/asset-decimals';
 
 /**
  * Below this many base units a position is dust: a force-redeem exit fixes its share count when
@@ -62,9 +61,10 @@ export async function readRegistryVaultBalances(
       balances[vault.address.toLowerCase()] = { shares: BigInt(0), assets: BigInt(0) };
     }
     held.forEach((item, i) => {
-      const decimals =
-        assetDecimals?.[item.vault.address.toLowerCase()] ?? getAssetDecimalsForSymbol(item.vault.symbol);
-      if (assets[i] < vaultDustThreshold(decimals)) return;
+      // Dust is judged only with the asset's on-chain decimals; unknown decimals keep the balance.
+      const decimals = assetDecimals?.[item.vault.address.toLowerCase()];
+      if (assets[i] === BigInt(0)) return;
+      if (decimals !== undefined && assets[i] < vaultDustThreshold(decimals)) return;
       balances[item.vault.address.toLowerCase()] = { shares: item.shares, assets: assets[i] };
     });
     return balances;

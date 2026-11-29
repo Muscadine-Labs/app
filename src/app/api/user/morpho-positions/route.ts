@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { BASE_CHAIN_ID, STABLECOIN_SYMBOLS } from '@/lib/constants';
+import { BASE_CHAIN_ID } from '@/lib/constants';
 import { MORPHO_RATE_LIMIT_BODY } from '@/lib/api-utils';
 import {
   getAssetDecimalsForSymbol,
@@ -7,7 +7,6 @@ import {
   morphoAmountToRaw,
   normalizeMorphoShares,
   rawAmountToDecimal,
-  resolveMorphoAssetSymbol,
 } from '@/lib/asset-decimals';
 import { isValidEthereumAddress, findVaultByAddress, preferredVaultName } from '@/lib/vault-utils';
 import { logger } from '@/lib/logger';
@@ -87,30 +86,24 @@ export async function GET(request: NextRequest) {
     const positions = await Promise.all(
       kept.map(async (row) => {
         const registryVault = findVaultByAddress(row.vault_address);
-        const vault = await getRestVault(chainId, row.vault_address).catch(() => null);
-        const assetDecimalsFromApi = vault?.asset.decimals ?? null;
-        const assetSymbol = resolveMorphoAssetSymbol({
-          registrySymbol: registryVault?.symbol,
-          assetSymbol: vault?.asset.symbol,
-          vaultSymbol: vault?.symbol,
-          assetDecimals: assetDecimalsFromApi,
-          vaultName: vault?.name ?? undefined,
-        });
-        const decimals = assetDecimalsFromApi ?? getAssetDecimalsForSymbol(assetSymbol);
+        // Asset and decimals come from Morpho, never a guess: a failed read fails the route
+        // (503, the client keeps its last snapshot) instead of valuing a position wrongly.
+        const vault = await getRestVault(chainId, row.vault_address);
+        const assetSymbol = vault.asset.symbol?.trim() || registryVault?.symbol || '';
+        const decimals = vault.asset.decimals;
         const open = toBigInt(row.shares) > BigInt(0);
         const [price, pnl] = await Promise.all([
-          vault ? tryGetRestTokenPriceUsd(chainId, vault.asset.address) : Promise.resolve(null),
+          tryGetRestTokenPriceUsd(chainId, vault.asset.address),
           // Profit only matters for an open position (an emptied row shows nothing).
           open ? fetchPositionNetEarnings(chainId, row.vault_address, userAddress).catch(() => undefined) : undefined,
         ]);
-        const priceUsd =
-          price ??
-          (STABLECOIN_SYMBOLS.includes(assetSymbol.toUpperCase() as (typeof STABLECOIN_SYMBOLS)[number]) ? 1 : 0);
+        // No Morpho price for this token: USD is unknown (0), never assumed.
+        const priceUsd = price ?? 0;
         const assetsUsd = rawAmountToDecimal(toBigInt(row.assets), decimals) * priceUsd;
         const pnlUsd = pnl !== undefined ? rawAmountToDecimal(toBigInt(pnl), decimals) * priceUsd : undefined;
         return mapPosition(
           row.vault_address,
-          vault?.name ?? '',
+          vault.name ?? '',
           assetSymbol,
           decimals,
           row.shares,

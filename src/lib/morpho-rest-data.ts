@@ -1,4 +1,4 @@
-import { morphoRestGet, morphoRestList, morphoSelector } from '@/lib/morpho-rest';
+import { isMorphoRestNotFound, morphoRestGet, morphoRestList, morphoSelector } from '@/lib/morpho-rest';
 
 /** Typed Morpho REST reads shared by the API routes, each cached for how often it changes. */
 
@@ -149,12 +149,17 @@ export async function getRestTokenPriceUsd(chainId: number, token: string): Prom
     : null;
 }
 
-/** Spot price, or `null` on a failed read too (callers fall back like a missing price). */
+/**
+ * Spot price, or `null` only when Morpho has no price for the token (404 or an empty price).
+ * A failed read (outage, rate limit, timeout) throws, so callers fail instead of valuing a
+ * position with a made-up price.
+ */
 export async function tryGetRestTokenPriceUsd(chainId: number, token: string): Promise<number | null> {
   try {
     return await getRestTokenPriceUsd(chainId, token);
-  } catch {
-    return null;
+  } catch (error) {
+    if (isMorphoRestNotFound(error)) return null;
+    throw error;
   }
 }
 

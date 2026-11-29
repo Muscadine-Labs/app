@@ -1,5 +1,5 @@
 import type { Transaction, TransactionType } from '@/types/api';
-import { DEFAULT_ASSET_DECIMALS, DEFAULT_ASSET_PRICE, STABLECOIN_SYMBOLS } from '@/lib/constants';
+import { DEFAULT_ASSET_DECIMALS } from '@/lib/constants';
 import { resolveAssetDecimals } from '@/lib/asset-decimals';
 import { logger } from '@/lib/logger';
 import { getRestVault, getRestVaultState, toBigInt, tryGetRestTokenPriceUsd } from '@/lib/morpho-rest-data';
@@ -64,7 +64,7 @@ export async function fetchVaultV2ActivityData(
     deposits: [],
     withdrawals: [],
     events: [],
-    assetPriceUsd: DEFAULT_ASSET_PRICE,
+    assetPriceUsd: 0,
     assetDecimals: DEFAULT_ASSET_DECIMALS,
   };
   if (!userAddress) return { ...empty, error: VAULT_WIDE_ACTIVITY_UNAVAILABLE };
@@ -87,10 +87,14 @@ export async function fetchVaultV2ActivityData(
 
   const symbol = vault.asset.symbol ?? '';
   const assetDecimals = resolveAssetDecimals(symbol, vault.asset.decimals);
-  const isStable = STABLECOIN_SYMBOLS.includes(symbol.toUpperCase() as (typeof STABLECOIN_SYMBOLS)[number]);
-  const price = await tryGetRestTokenPriceUsd(chainId, vault.asset.address);
-  // Unknown price: a stablecoin is $1, anything else 0 (never $1 per token).
-  const assetPrice = price ?? (isStable ? 1 : 0);
+  let price: number | null;
+  try {
+    price = await tryGetRestTokenPriceUsd(chainId, vault.asset.address);
+  } catch {
+    return { ...empty, error: 'Failed to connect to Morpho API' };
+  }
+  // A token Morpho does not price is unknown (0 USD), never assumed.
+  const assetPrice = price ?? 0;
 
   const transferTimes = items
     .filter(isTransfer)
