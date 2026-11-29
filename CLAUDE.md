@@ -240,7 +240,7 @@ v2-only: `depositToVaultV2` / `withdrawFromVaultV2` / `redeemFromVaultV2` / `for
 
 ## Morpho REST & API routes
 
-**Morpho GraphQL is not called anymore.** Morpho shuts it down on **January 29, 2027** (field removal warnings say **2027-01-25**). Every Morpho read is REST (`https://api.morpho.org`) or the chain. What each route reads, the accepted trade-offs, and the features dropped until Morpho adds them (with restore steps) are in **`docs/morpho-rest-migration.md`** — read it before changing a Morpho read.
+**Morpho GraphQL is not called anymore.** Morpho shuts it down on **January 29, 2027** (field removal warnings say **2027-01-25**). Every Morpho read is REST (`https://api.morpho.org`) or the chain. What each route reads, the accepted trade-offs, and the features dropped until Morpho adds them (with restore steps) are in **`docs/morpho-rest-migration.md`** — read it before changing a Morpho read. Its §4 gap register lists every GraphQL field REST lacks, whether a cheap RPC read could fill it (none can today), and what route to watch for.
 **Docs:** https://docs.morpho.org/api/ (OpenAPI: https://docs.morpho.org/openapi.json)
 
 ### Client (`src/lib/morpho-rest.ts`, `morpho-rest-data.ts`, `morpho-rest-wallet.ts`, `vault-v2-markets.ts`)

@@ -48,7 +48,9 @@ async function loadFundedMarkets(chainId: number, vaultAddress: string, allocati
 /**
  * What force deallocation could pull out beyond instant liquidity: for each funded market
  * except the liquidity route (already counted as instant), the lesser of the vault's supply and
- * the market's cash. GraphQL had this as `forceDeallocatableLiquidity`; REST does not.
+ * the market's cash. GraphQL had this as `forceDeallocatableLiquidity`. REST has the same figure
+ * per adapter in `/withdrawal-options` (`force_deallocatable_assets`); it is computed here because
+ * the funded markets are already read for the APY, so it costs no extra request.
  * Unknown market states count as 0 (shown as less liquidity, never more).
  */
 function forceDeallocatableLiquidity(vault: RestVault, funded: FundedMarkets): bigint {

@@ -60,7 +60,7 @@ route drops it (the live tip from `finalizePositionHistory` covers it).
 | USD values | Per-point `*Usd` with historical prices | Spot price × amount everywhere, history included. Fine for USDC; cbBTC / WETH history is valued at today's price. | — |
 | Vault APY chart | `avgNetApy` per bucket | REST `apy/history` points are **trailing averages**: `seven_days` → 1-day, `thirty_days` → 7-day, `ninety_days` / `inception` → 30-day. The chart is smoother. | — |
 | Vault 30D charts | Hourly | Daily (`thirty_days`). 7D stays hourly. | — |
-| Force-deallocatable liquidity | `forceDeallocatableLiquidity` | Computed: for each funded market except the liquidity route, min(vault supply, market cash). A failed market read counts as 0. | Matches to the raw unit (± interest since indexing). |
+| Force-deallocatable liquidity | `forceDeallocatableLiquidity` | Computed: for each funded market except the liquidity route, min(vault supply, market cash). A failed market read counts as 0. REST `/v0/vaults-v2/{v}/withdrawal-options` has the same figure per adapter (`force_deallocatable_assets`, plus `penalty_rate_wad`); switch to it if the two ever disagree. | Matches to the raw unit (± interest since indexing). |
 | Instant liquidity, idle, totals | GraphQL fields | `/state` `withdrawable_assets`, `idle_assets`, `total_assets`. | Exact. |
 | Positions, profit | `vaultV2Positions`, `pnl` | `/users/{u}/positions` + `/position/performance`. | Exact (same `pnl`). |
 | Vault `warnings`, `listed`, `metadata` | Fields | Not in REST. Not shown to users anyway. | — |
@@ -108,7 +108,29 @@ Each entry: what is gone, what the app does now, and what to restore.
 
 ---
 
-## 4. Keeping it healthy
+## 4. Gap register: GraphQL fields REST does not have
+
+Checked 2026-11-29 against https://docs.morpho.org/openapi.json. For each gap: could one cheap
+on-chain read (a multicall the app already makes, or one more call in it) fill it? If yes it
+would be added; if not, it stays dropped until Morpho adds a field. **Re-check the spec before
+touching any row**: Morpho keeps adding routes, and private routes (`private.api.morpho.org`,
+API key) are listed with `security: ApiKeyAuth`.
+
+| GraphQL field | Used for | REST today | Cheap RPC? | Decision | Watch for |
+| --- | --- | --- | --- | --- | --- |
+| `vaultV2transactions` without a user | History "Show All", visitors' History | Per user only (`/users/{u}/position/activity`) | **No.** Needs `Deposit` / `Withdraw` / `Transfer` logs over the vault's life; free Alchemy caps `eth_getLogs` at 10 blocks per call | Dropped (§3.1) | A vault-wide `/activity` or `/transactions` route |
+| `rewards`, reward APR | APY breakdown | None | **No.** Rewards are off-chain (Merkl) | 0; no registry vault has rewards (§3.2) | A rewards route, or read Merkl's API |
+| Per-point `*Usd` (historical prices) | USD on history and position charts | Spot `/tokens/{t}/price` only | **No.** Chainlink `getRoundData` needs a round id per point (hundreds of calls for a year) | Spot × amount (§3.3) | A token price history route |
+| Vault `netApy` (instant) | Headline APY | `/apy-averages` (windows), market state | Not needed: computed from REST market state | Computed (§2) | A `net_apy` field on vault `/state` |
+| `avgNetApy` per history bucket | Overview APY chart | `/apy/history` (trailing averages) | **No.** Per-bucket APY from share price needs archive reads at past blocks | Trailing averages (§2) | Per-bucket APY in `/apy/history` |
+| Hourly 30D series | 30D charts | `thirty_days` is daily | **No** (same archive problem) | Daily (§2) | An `interval` param |
+| `forceDeallocatableLiquidity` | Liquidity warning, overview | **Now in REST** (`/withdrawal-options`) | Not needed | Computed from markets already read (§2) | — |
+| Vault `warnings`, `listed`, `metadata` | Not shown to users | None | **No.** Morpho's off-chain curation | Not needed | — |
+
+The send path never depends on any of these: amounts, gates, caps and force plans are read on
+chain at send time.
+
+## 5. Keeping it healthy
 
 - REST silently ignores unknown query params: check names against the spec.
 - Amounts are integer strings in base units; `share_price_ray` is
