@@ -229,9 +229,10 @@ export function marketSupplyApy(
   const err = (utilization - TARGET_UTILIZATION) / errNorm;
   const coeff = err < 0 ? 1 - 1 / CURVE_STEEPNESS : CURVE_STEEPNESS - 1;
   const borrowRate = rateAtTarget * (coeff * err + 1);
-  const borrowApy = Math.expm1(borrowRate * SECONDS_PER_YEAR);
   const fee = wadToFraction(state.fee_wad) ?? 0;
-  const apy = borrowApy * utilization * (1 - fee);
+  // Morpho's blue-sdk `Market.getSupplyApy`: utilization and fee scale the per-second borrow
+  // rate, which is then compounded (`rateToApy(borrowRate × utilization × (1 − fee))`).
+  const apy = Math.expm1(borrowRate * utilization * (1 - fee) * SECONDS_PER_YEAR);
   return Number.isFinite(apy) ? apy : null;
 }
 

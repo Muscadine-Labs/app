@@ -67,16 +67,16 @@ describe('marketSupplyApy (Adaptive Curve IRM)', () => {
   // 4% a year at target, as a per-second WAD rate.
   const rateAtTarget = String(Math.round((Math.log(1.04) / 31_536_000) * 1e18));
 
-  it('at 90% utilization: borrow APY is the rate at target, supply APY × utilization', () => {
+  it('at 90% utilization: compounds borrow rate × utilization (Morpho blue-sdk getSupplyApy)', () => {
     const apy = marketSupplyApy(
       irm,
       { total_supply_assets: '1000', total_borrow_assets: '900', fee_wad: '0', rate_at_target_per_second_wad: rateAtTarget, last_accrual_timestamp: 100 });
-    expect(apy).toBeCloseTo(0.04 * 0.9, 6);
+    expect(apy).toBeCloseTo(Math.pow(1.04, 0.9) - 1, 9);
   });
 
   it('applies the market fee and returns null for another IRM', () => {
     const state = { total_supply_assets: '1000', total_borrow_assets: '900', fee_wad: '100000000000000000', rate_at_target_per_second_wad: rateAtTarget, last_accrual_timestamp: 100 };
-    expect(marketSupplyApy(irm, state)).toBeCloseTo(0.04 * 0.9 * 0.9, 6);
+    expect(marketSupplyApy(irm, state)).toBeCloseTo(Math.pow(1.04, 0.9 * 0.9) - 1, 9);
     expect(marketSupplyApy({ irm_address: '0xother' }, state)).toBeNull();
   });
 
