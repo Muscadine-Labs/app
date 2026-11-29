@@ -29,7 +29,10 @@ async function loadFundedMarkets(chainId: number, vaultAddress: string, allocati
   const supplied = new Map<string, bigint>();
   for (const cap of allRestCaps(allocations)) {
     if (cap.cap_type !== 'market_v1' || !cap.market_id) continue;
-    const amount = toBigInt(cap.expected_supply_assets ?? cap.allocated_assets);
+    // Live supply when positive; Morpho documents `expected_supply_assets` 0 as "accrual state
+    // predates the position", where the booked `allocated_assets` is the better figure.
+    const live = toBigInt(cap.expected_supply_assets);
+    const amount = live > BigInt(0) ? live : toBigInt(cap.allocated_assets);
     if (amount <= BigInt(0)) continue;
     const id = cap.market_id.toLowerCase();
     supplied.set(id, (supplied.get(id) ?? BigInt(0)) + amount);
@@ -132,7 +135,7 @@ export async function GET(
       throw error;
     }
 
-    const assetDecimals = vault.asset.decimals ?? 18;
+    const assetDecimals = vault.asset.decimals;
     const price = (await tryGetRestTokenPriceUsd(chainId, vault.asset.address)) ?? 0;
     const usd = (raw: bigint) => rawToNumber(raw, assetDecimals) * price;
 
@@ -153,8 +156,24 @@ export async function GET(
     // REST has no instant vault APY: compute it from the markets (fees after), else Morpho's
     // 6h average (already net). Rewards are excluded either way (not in REST).
     const gross = instantGrossApy(funded, totalAssetsRaw);
-    const averageNet =
-      gross === null ? await getRestVaultApy(chainId, address, 'six_hours').catch(() => null) : null;
+    // A failed average read fails the route (503 below; the client keeps its last data) instead
+    // of reporting a made-up 0% APY. Only an average Morpho genuinely does not have (a vault
+    // with no history yet) shows as 0.
+    let averageNet: number | null = null;
+    if (gross === null) {
+      try {
+        averageNet = await getRestVaultApy(chainId, address, 'six_hours');
+      } catch (error) {
+        logger.warn('Vault APY unavailable: market states and Morpho average both failed', {
+          address,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return NextResponse.json(
+          { error: 'Morpho API temporarily unavailable', retryable: true },
+          { status: 503, headers: { 'Cache-Control': 'no-store' } }
+        );
+      }
+    }
     const headlineApy = gross !== null ? gross * (1 - performanceFee) - managementFee : averageNet ?? 0;
     const grossApy =
       gross ?? (performanceFee < 1 ? (headlineApy + managementFee) / (1 - performanceFee) : headlineApy);
