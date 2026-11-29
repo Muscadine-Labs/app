@@ -50,6 +50,8 @@ route drops it (the live tip from `finalizePositionHistory` covers it).
 
 ---
 
+**Possible simplification (seen 2026-11-29, not done):** `/pending-governance-actions` rows now carry `action_type`, decoded `parameters` (e.g. `id_data`, `new_absolute_cap`) and `executable_at_timestamp`. Re-encoding the call from those parameters with `encodeFunctionData` would drop the one receipt read per pending change; keep the `executableAt(data)` multicall, since the indexer can keep listing an executed or revoked change. It needs a mapping for every `action_type` and a test that the re-encoded calldata matches the `Submit` data byte for byte, so it was left for after the Dec 2 release.
+
 ## 2. Trade-offs (accepted 2026-11-25)
 
 | Area | GraphQL had | Now | Size of the difference (2026-11-25) |
