@@ -74,7 +74,6 @@ interface WalletContextType {
   refreshBalances: () => Promise<void>;
   /** Refresh only when this wallet's data is older than `maxAgeMs` and no refresh is running. */
   refreshBalancesIfStale: (maxAgeMs: number) => Promise<void>;
-  refreshBalancesWithRetry: (options?: { maxRetries?: number; retryDelay?: number }) => Promise<void>;
   refreshBalancesWithPolling: (options?: { followUpDelayMs?: number; onComplete?: () => void | Promise<void> }) => Promise<void>;
 }
 
@@ -245,6 +244,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   // Get ETH balance
   const { data: ethBalance, refetch: refetchEthBalance } = useBalance({
     address: address as `0x${string}`,
+    chainId: BASE_CHAIN_ID,
     query: { enabled: !!address }
   });
 
@@ -623,46 +623,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  // Refresh with retry logic (exponential backoff)
-  const refreshBalancesWithRetry = useCallback(async (options?: { maxRetries?: number; retryDelay?: number }) => {
-    const maxRetries = options?.maxRetries ?? 3;
-    const baseRetryDelay = options?.retryDelay ?? 1000; // 1 second base delay
-
-    let lastError: Error | null = null;
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      try {
-        await performRefresh(address);
-        if (attempt > 0) {
-          logger.info('Balance refresh succeeded after retry', {
-            attempt: attempt + 1,
-            maxRetries,
-            timestamp: new Date().toISOString(),
-          });
-        }
-        return; // Success
-      } catch (error) {
-        lastError = error instanceof Error ? error : new Error(String(error));
-        if (attempt < maxRetries) {
-          const delay = baseRetryDelay * Math.pow(2, attempt); // Exponential backoff: 1s, 2s, 4s
-          logger.warn('Balance refresh failed, retrying', {
-            attempt: attempt + 1,
-            maxRetries,
-            delayMs: delay,
-            error: lastError.message,
-            timestamp: new Date().toISOString(),
-          });
-          await sleep(delay);
-        } else {
-          logger.error('Balance refresh failed after all retries', lastError, {
-            maxRetries,
-            timestamp: new Date().toISOString(),
-          });
-        }
-      }
-    }
-    throw lastError || new Error('Balance refresh failed');
-  }, [performRefresh, address]);
-
   // One delayed refresh after tx — Morpho indexer often lags a few seconds; no polling loop.
   const refreshBalancesWithPolling = useCallback(async (options?: { followUpDelayMs?: number; onComplete?: () => void | Promise<void> }) => {
     const followUpDelayMs = options?.followUpDelayMs ?? POST_TX_BALANCE_REFRESH_DELAY_MS;
@@ -771,7 +731,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       error: morphoHoldings.error,
       refreshBalances,
       refreshBalancesIfStale,
-      refreshBalancesWithRetry,
       refreshBalancesWithPolling,
     }),
     [
@@ -783,7 +742,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       tokenBalances,
       refreshBalances,
       refreshBalancesIfStale,
-      refreshBalancesWithRetry,
       refreshBalancesWithPolling,
     ]
   );
