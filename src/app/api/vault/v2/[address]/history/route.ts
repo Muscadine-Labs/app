@@ -77,7 +77,12 @@ export async function GET(
         morphoRestGet<Array<{ timestamp: number; apy: number | null }>>(
           `/v0/vaults-v2/${selector}/apy/history`,
           { lookback }
-        ).catch(() => []),
+        // Only "no APY history" (404) is an empty series; an outage fails the route below
+        // (503 / error) so it is not cached as a vault with no APY.
+        ).catch((error: unknown) => {
+          if (isMorphoRestNotFound(error)) return [];
+          throw error;
+        }),
         getRestVault(chainId, address),
       ]);
     } catch (error) {
@@ -90,7 +95,7 @@ export async function GET(
       throw error;
     }
 
-    const assetDecimals = vault.asset.decimals ?? 18;
+    const assetDecimals = vault.asset.decimals;
     // USD uses today's price for every point: REST has no historical prices.
     const assetPriceUsd = (await tryGetRestTokenPriceUsd(chainId, vault.asset.address)) ?? 0;
     const apyMap = new Map<number, number>();
