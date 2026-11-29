@@ -13,7 +13,7 @@ import {
 import { BASE_CHAIN_ID, POST_TX_BALANCE_REFRESH_DELAY_MS } from '@/lib/constants';
 import { ERC20_BALANCE_ABI } from '@/lib/abis';
 import { usePrices } from '@/contexts/PriceContext';
-import { fallbackRegistryAssets, readRegistryAssets, withFallbackAssets } from '@/lib/registry-assets';
+import { readRegistryAssets } from '@/lib/registry-assets';
 import { findVaultByAddress } from '@/lib/vault-utils';
 import { getRegistryVaultList, type VaultStrategy } from '@/lib/vaults';
 import { readRegistryVaultBalances, type OnChainVaultBalance } from '@/lib/onchain-positions';
@@ -256,10 +256,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     if (!walletAddress) return { tokens: [], ok: true, failed: [] };
     if (!publicClient) return { tokens: [], ok: false, failed: null };
     try {
-      // A failed asset read falls back to the known Base tokens rather than an empty wallet.
-      const { assets } = await readRegistryAssets(publicClient)
-        .then((read) => withFallbackAssets(read))
-        .catch(() => fallbackRegistryAssets());
+      // Only the assets the vaults report. A failed read throws (caught below: the last token
+      // list is kept); a partial read reads what it has and keeps the rest from before.
+      const { assets, complete } = await readRegistryAssets(publicClient);
       if (assets.length === 0) return { tokens: [], ok: true, failed: [] };
       const wallet = getAddress(walletAddress);
       const results = await publicClient.multicall({
@@ -281,6 +280,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       const failed = assets
         .filter((_, i) => results[i].status !== 'success')
         .map((asset) => asset.address.toLowerCase());
+      if (!complete) return { tokens, ok: false, failed: null };
       return { tokens, ok: failed.length === 0, failed };
     } catch {
       return { tokens: [], ok: false, failed: null };
