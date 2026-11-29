@@ -147,7 +147,7 @@ export function TransactionFlow({
     }
     return (await getWalletClient(wagmiConfig, { chainId: BASE_CHAIN_ID })) as WalletClient;
   }, [walletChainId, walletClient, switchChainAsync, wagmiConfig]);
-  const publicClient = usePublicClient();
+  const publicClient = usePublicClient({ chainId: BASE_CHAIN_ID });
   const queryClient = useQueryClient();
 
   const [currentTxHash, setCurrentTxHash] = useState<string | null>(null);
@@ -215,6 +215,7 @@ export function TransactionFlow({
     address: (transactionType === 'withdraw' && vaultShareBalanceBn !== null && fromAccount?.type === 'vault' 
       ? (fromAccount as VaultAccount).address 
       : undefined) as `0x${string}`,
+    chainId: BASE_CHAIN_ID,
     abi: ERC4626_ABI,
     functionName: 'convertToAssets',
     args: vaultShareBalanceBn !== null && fromAccount?.type === 'vault'

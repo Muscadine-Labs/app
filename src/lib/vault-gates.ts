@@ -123,8 +123,9 @@ export function resolveDepositEligibility(
 
 /**
  * Registry vault addresses (lowercase) a successful read says this wallet cannot deposit into:
- * the send-assets gate is set and the wallet does not pass it (or no wallet is connected).
- * A failed read is never counted as blocked.
+ * the send-assets gate is set and the wallet does not pass it. Nothing is blocked until a
+ * wallet is connected (a visitor has no wallet to approve, so no "approved wallets only"
+ * warning), and a failed read is never counted as blocked.
  */
 export function resolveDepositBlocked(
   vaults: readonly VaultDefinition[],
@@ -133,10 +134,11 @@ export function resolveDepositBlocked(
   hasWallet: boolean
 ): Set<string> {
   const blocked = new Set<string>();
+  if (!hasWallet) return blocked;
   for (const vault of vaults) {
     const key = vault.address.toLowerCase();
     if (gatesOpen?.[key] !== false) continue;
-    if (hasWallet ? walletAccess?.[key] === false : true) blocked.add(key);
+    if (walletAccess?.[key] === false) blocked.add(key);
   }
   return blocked;
 }

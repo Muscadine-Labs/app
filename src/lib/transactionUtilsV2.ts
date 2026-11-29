@@ -112,10 +112,10 @@ const ERC4626_ABI = [
   },
 ] as const;
 
-async function readVaultAssetDecimals(
+async function readVaultAsset(
   publicClient: PublicClient,
   vaultAddress: Address
-): Promise<number> {
+): Promise<{ assetAddress: Address; decimals: number }> {
   const assetAddress = (await publicClient.readContract({
     address: vaultAddress,
     abi: ERC4626_ABI,
@@ -126,7 +126,18 @@ async function readVaultAssetDecimals(
     abi: ERC20_ABI,
     functionName: 'decimals',
   });
-  return Number(decimals);
+  return { assetAddress, decimals: Number(decimals) };
+}
+
+async function readVaultAssetDecimals(publicClient: PublicClient, vaultAddress: Address): Promise<number> {
+  return (await readVaultAsset(publicClient, vaultAddress)).decimals;
+}
+
+function checkAssetDecimals(onChain: number, assetDecimals: number): void {
+  if (onChain !== assetDecimals) {
+    // Kept under 100 characters so formatTransactionError shows it as written.
+    throw new Error(`This vault's asset uses ${onChain} decimals, not ${assetDecimals}. Nothing was sent.`);
+  }
 }
 
 /**
@@ -139,11 +150,7 @@ async function assertAssetDecimals(
   vaultAddress: Address,
   assetDecimals: number
 ): Promise<void> {
-  const onChain = await readVaultAssetDecimals(publicClient, vaultAddress);
-  if (onChain !== assetDecimals) {
-    // Kept under 100 characters so formatTransactionError shows it as written.
-    throw new Error(`This vault's asset uses ${onChain} decimals, not ${assetDecimals}. Nothing was sent.`);
-  }
+  checkAssetDecimals(await readVaultAssetDecimals(publicClient, vaultAddress), assetDecimals);
 }
 
 function emitTransactionPlan(
@@ -351,21 +358,18 @@ export async function depositToVaultV2(
   const normalizedVault = getAddress(vaultAddress);
 
   const amountBigInt = parseAmount(amount, assetDecimals);
-  await assertAssetDecimals(publicClient, normalizedVault, assetDecimals);
 
-  // Independent reads in one round: gate, caps, and the vault asset for the balance check.
-  const [depositBlocked, capError, assetAddress] = await Promise.all([
+  // Independent reads in one round: the vault asset (+ its decimals), gate, and caps. The
+  // decimals check still runs first, and every check runs before anything is signed.
+  const [{ assetAddress, decimals: onChainDecimals }, depositBlocked, capError] = await Promise.all([
+    readVaultAsset(publicClient, normalizedVault),
     isWalletDepositBlocked(publicClient, normalizedVault, userAddress),
     assertDepositWithinCapacity(publicClient, normalizedVault, amountBigInt).then(
       () => null,
       (err: unknown) => err
     ),
-    publicClient.readContract({
-      address: normalizedVault,
-      abi: ERC4626_ABI,
-      functionName: 'asset',
-    }) as Promise<Address>,
   ]);
+  checkAssetDecimals(onChainDecimals, assetDecimals);
   if (depositBlocked) throw new VaultDepositBlockedError();
   if (capError) throw capError;
 
@@ -470,21 +474,25 @@ export async function withdrawFromVaultV2(
   const normalizedVault = getAddress(vaultAddress);
 
   const amountBigInt = parseAmount(amount, assetDecimals);
-  await assertAssetDecimals(publicClient, normalizedVault, assetDecimals);
 
-  // Share balance and the shares this amount needs (previewWithdraw rounds up), in one round.
-  const [userShares, sharesNeeded] = await publicClient.multicall({
-    allowFailure: false,
-    contracts: [
-      { address: normalizedVault, abi: ERC20_ABI, functionName: 'balanceOf', args: [userAddress] },
-      {
-        address: normalizedVault,
-        abi: ERC4626_ABI,
-        functionName: 'previewWithdraw',
-        args: [amountBigInt],
-      },
-    ],
-  });
+  // Asset decimals, share balance and the shares this amount needs (previewWithdraw rounds up),
+  // read together; the decimals check still runs before anything else is used or signed.
+  const [onChainDecimals, [userShares, sharesNeeded]] = await Promise.all([
+    readVaultAssetDecimals(publicClient, normalizedVault),
+    publicClient.multicall({
+      allowFailure: false,
+      contracts: [
+        { address: normalizedVault, abi: ERC20_ABI, functionName: 'balanceOf', args: [userAddress] },
+        {
+          address: normalizedVault,
+          abi: ERC4626_ABI,
+          functionName: 'previewWithdraw',
+          args: [amountBigInt],
+        },
+      ],
+    }),
+  ]);
+  checkAssetDecimals(onChainDecimals, assetDecimals);
 
   if (userShares === BigInt(0)) {
     throw new Error('No shares to withdraw');

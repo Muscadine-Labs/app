@@ -21,7 +21,8 @@ describe('deposit gates', () => {
     expect(resolveDepositBlocked(vaults, { [a]: false }, { [a]: true }, true).has(a)).toBe(false);
     expect(resolveDepositBlocked(vaults, { [a]: false }, undefined, true).has(a)).toBe(false);
     expect(resolveDepositBlocked(vaults, undefined, undefined, false).size).toBe(0);
-    expect(resolveDepositBlocked(vaults, { [a]: false }, undefined, false).has(a)).toBe(true);
+    // No wallet connected: no "approved wallets only" warning yet.
+    expect(resolveDepositBlocked(vaults, { [a]: false }, undefined, false).has(a)).toBe(false);
   });
 });
 
