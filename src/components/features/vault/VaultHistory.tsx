@@ -44,6 +44,13 @@ export default function VaultHistory({ vaultData }: VaultHistoryProps) {
   const loading = requestKey !== null && current === null;
   const failed = current?.failed ?? false;
   const userTransactions = current?.rows ?? [];
+  // Bumped by Retry: refetches the same wallet + vault (the request key and abort checks still
+  // apply, so a retry never shows another wallet's rows).
+  const [retryCount, setRetryCount] = useState(0);
+  const retry = () => {
+    setResult(null);
+    setRetryCount((n) => n + 1);
+  };
 
   useEffect(() => {
     if (!address || !requestKey) return;
@@ -76,7 +83,7 @@ export default function VaultHistory({ vaultData }: VaultHistoryProps) {
     void fetchActivity();
 
     return () => abortController.abort();
-  }, [vaultData.address, vaultData.chainId, address, requestKey]);
+  }, [vaultData.address, vaultData.chainId, address, requestKey, retryCount]);
 
   const getExplorerUrl = (txHash: string) => {
     return `https://basescan.org/tx/${txHash}`;
@@ -217,9 +224,18 @@ export default function VaultHistory({ vaultData }: VaultHistoryProps) {
               {!address
                 ? 'Connect a wallet to see your transactions in this vault'
                 : failed
-                  ? 'Your transactions could not be loaded right now. Try again in a moment.'
+                  ? 'Your transactions could not be loaded right now.'
                   : "You haven't made any transactions yet"}
             </p>
+            {address && failed && (
+              <button
+                type="button"
+                onClick={retry}
+                className="mt-3 text-sm text-[var(--primary)] hover:text-[var(--primary-hover)]"
+              >
+                Retry
+              </button>
+            )}
           </div>
         )}
       </div>

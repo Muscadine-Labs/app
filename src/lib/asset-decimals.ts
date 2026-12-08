@@ -136,6 +136,16 @@ export function rawAmountToDecimal(raw: bigint, decimals: number): number {
   }
 }
 
+/** Same as `rawAmountToDecimal` but keeps the sign (profit can be negative). */
+export function signedRawAmountToDecimal(raw: bigint, decimals: number): number {
+  if (decimals < 0) return 0;
+  try {
+    return Number(formatUnits(raw, decimals));
+  } catch {
+    return 0;
+  }
+}
+
 export function morphoAmountToDecimal(
   amount: number | string | null | undefined,
   decimals: number

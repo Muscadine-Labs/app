@@ -18,6 +18,11 @@ export type MarketDetails = {
   collateralToken: RestToken | null;
   /** Current supply APY (decimal); `null` when unknown. */
   supplyApy: number | null;
+  /**
+   * `instant` = computed from the market state; `average` = Morpho's realized 6h average (another
+   * IRM), fine for a table but not an instant rate.
+   */
+  supplyApySource: 'instant' | 'average' | null;
 };
 
 async function shortestSupplyApyAverage(chainId: number, marketId: string): Promise<number | null> {
@@ -48,9 +53,10 @@ export async function loadMarketDetails(chainId: number, marketIds: readonly str
         getRestToken(chainId, market.loan_token),
         market.collateral_token ? getRestToken(chainId, market.collateral_token).catch(() => null) : null,
       ]);
-      const supplyApy =
-        marketSupplyApy(market, state) ?? (await shortestSupplyApyAverage(chainId, marketId));
-      return { marketId: marketId.toLowerCase(), market, state, loanToken, collateralToken, supplyApy };
+      const instant = marketSupplyApy(market, state);
+      const supplyApy = instant ?? (await shortestSupplyApyAverage(chainId, marketId));
+      const supplyApySource = instant !== null ? 'instant' : supplyApy !== null ? 'average' : null;
+      return { marketId: marketId.toLowerCase(), market, state, loanToken, collateralToken, supplyApy, supplyApySource };
     })
   );
 }

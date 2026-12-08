@@ -231,13 +231,22 @@ export async function fetchVaultV2Pending(
 ): Promise<{ pending: VaultPendingChange[] | null; error?: string; rateLimited?: boolean }> {
   try {
     // The list comes from the chain (REST has no calldata); fees and labels from Morpho REST.
-    const [pendingConfigs, vault, allocations] = await Promise.all([
+    const [pendingConfigs, vault] = await Promise.all([
       fetchPendingConfigItems(vaultAddress, chainId),
       getRestVault(chainId, vaultAddress),
-      getRestVaultAllocations(chainId, vaultAddress),
     ]);
+    // Allocations only name cap changes: read them only when a cap change is pending, and a
+    // failed read keeps the proposals with generic cap labels instead of hiding them.
     const capItems = pendingConfigs.some((item) => item.decodedData.config?.id)
-      ? await marketCapLabels(chainId, allocations)
+      ? await getRestVaultAllocations(chainId, vaultAddress)
+          .then((allocations) => marketCapLabels(chainId, allocations))
+          .catch((error: unknown) => {
+            logger.warn('Pending cap labels unavailable', {
+              vaultAddress,
+              error: error instanceof Error ? error.message : String(error),
+            });
+            return [];
+          })
       : [];
     return {
       pending: mapVaultV2Pending({

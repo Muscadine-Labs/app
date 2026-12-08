@@ -1,6 +1,15 @@
 import { isMorphoRestNotFound, isMorphoRestRateLimited } from '@/lib/morpho-rest';
-import { adapterTypeName, allRestCaps, getRestToken, getRestVault, getRestVaultAllocations, toBigInt } from '@/lib/morpho-rest-data';
-import { loadMarketDetails } from '@/lib/vault-v2-markets';
+import {
+  adapterTypeName,
+  allRestCaps,
+  getRestMarket,
+  getRestToken,
+  getRestVault,
+  getRestVaultAllocations,
+  toBigInt,
+  type RestMarket,
+  type RestToken,
+} from '@/lib/morpho-rest-data';
 import { getMorphoMarketUrl, type MorphoMarketRateType } from '@/lib/morpho-market-url';
 import { BASE_CHAIN_ID } from '@/lib/constants';
 import { logger } from '@/lib/logger';
@@ -192,6 +201,35 @@ const CAP_TYPE_NAME: Record<string, string> = {
   adapter: 'Adapter',
 };
 
+type CapMarketLabel = {
+  marketId: string;
+  market: RestMarket;
+  loanToken: RestToken | null;
+  collateralToken: RestToken | null;
+};
+
+/**
+ * Market params and token symbols for a cap row's label. Only labels: no market state or APY,
+ * and a failed read returns `null` so the cap still shows with its raw values and a generic
+ * label (the cap list itself comes from `/allocations` and still fails the request).
+ */
+async function loadCapMarketLabel(chainId: number, marketId: string): Promise<CapMarketLabel | null> {
+  try {
+    const market = await getRestMarket(chainId, marketId);
+    const [loanToken, collateralToken] = await Promise.all([
+      getRestToken(chainId, market.loan_token).catch(() => null),
+      market.collateral_token ? getRestToken(chainId, market.collateral_token).catch(() => null) : null,
+    ]);
+    return { marketId: marketId.toLowerCase(), market, loanToken, collateralToken };
+  } catch (error) {
+    logger.warn('Cap market label unavailable', {
+      marketId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+}
+
 /**
  * Every cap of a vault from Morpho REST `/allocations` (market, token and adapter caps in one
  * read), with market params and token symbols from REST. Throws on a failed read, so the caps
@@ -208,10 +246,10 @@ async function loadVaultCaps(vaultAddress: string, chainId: number): Promise<Vau
   const marketIds = [...new Set(caps.filter((c) => c.cap_type === 'market_v1' && c.market_id).map((c) => c.market_id!.toLowerCase()))];
   const collateralTokens = [...new Set(caps.filter((c) => c.cap_type === 'collateral' && c.collateral_address).map((c) => c.collateral_address!.toLowerCase()))];
   const [markets, tokens] = await Promise.all([
-    loadMarketDetails(chainId, marketIds),
+    Promise.all(marketIds.map((id) => loadCapMarketLabel(chainId, id))),
     Promise.all(collateralTokens.map((t) => getRestToken(chainId, t).catch(() => null))),
   ]);
-  const marketById = new Map(markets.map((m) => [m.marketId, m]));
+  const marketById = new Map(markets.filter((m): m is CapMarketLabel => m !== null).map((m) => [m.marketId, m]));
   const tokenSymbols = new Map<string, string>();
   tokens.forEach((token, i) => {
     if (token?.symbol) tokenSymbols.set(collateralTokens[i]!, token.symbol);
@@ -237,7 +275,7 @@ async function loadVaultCaps(vaultAddress: string, chainId: number): Promise<Vau
           market: {
             marketId: cap.market_id,
             lltv: m?.market.lltv_wad ?? null,
-            loanAsset: { symbol: m?.loanToken.symbol ?? null },
+            loanAsset: { symbol: m?.loanToken?.symbol ?? null },
             collateralAsset: { address: m?.market.collateral_token ?? null, symbol: m?.collateralToken?.symbol ?? null },
           },
         },

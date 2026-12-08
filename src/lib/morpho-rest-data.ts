@@ -218,6 +218,8 @@ export function marketSupplyApy(
   state: RestMarketState
 ): number | null {
   if (market.irm_address?.toLowerCase() !== ADAPTIVE_CURVE_IRM) return null;
+  // `Number(null)` is 0: a missing rate at target would read as a 0% market, not unknown.
+  if (state.rate_at_target_per_second_wad == null || state.rate_at_target_per_second_wad === '') return null;
   const supply = Number(state.total_supply_assets);
   const borrow = Number(state.total_borrow_assets);
   const rateAtTarget = Number(state.rate_at_target_per_second_wad) / WAD;
