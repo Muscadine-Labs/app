@@ -3,6 +3,7 @@ import {
   decodeAbiParameters,
   decodeEventLog,
   decodeFunctionData,
+  encodeFunctionData,
   getAddress,
   http,
   keccak256,
@@ -143,42 +144,91 @@ function baseClient() {
   });
 }
 
-type RestPendingAction = { submitted_transaction_hash?: string | null };
+/** One row of REST `/v0/vaults-v2/{v}/pending-governance-actions`. */
+export type RestPendingAction = {
+  submitted_transaction_hash?: string | null;
+  action_type?: string | null;
+  parameters?: Record<string, unknown> | null;
+};
 
-async function fetchPendingTxHashes(vault: string, chainId: number): Promise<string[]> {
-  const actions = await morphoRestList<RestPendingAction>(
-    `/v0/vaults-v2/${morphoSelector(chainId, vault)}/pending-governance-actions`
-  );
-  return [
-    ...new Set(
-      actions
-        .map((action) => action.submitted_transaction_hash?.toLowerCase())
-        .filter((hash): hash is string => Boolean(hash))
-    ),
-  ];
+/** REST `action_type` → Vault V2 function and its argument list built from `parameters`. */
+const ACTION_ENCODERS: Record<string, (p: Record<string, unknown>) => { functionName: string; args: unknown[] }> = {
+  set_is_allocator: (p) => ({ functionName: 'setIsAllocator', args: [p.account, p.is_allocator] }),
+  set_receive_shares_gate: (p) => ({ functionName: 'setReceiveSharesGate', args: [p.new_gate] }),
+  set_send_shares_gate: (p) => ({ functionName: 'setSendSharesGate', args: [p.new_gate] }),
+  set_receive_assets_gate: (p) => ({ functionName: 'setReceiveAssetsGate', args: [p.new_gate] }),
+  set_send_assets_gate: (p) => ({ functionName: 'setSendAssetsGate', args: [p.new_gate] }),
+  set_adapter_registry: (p) => ({ functionName: 'setAdapterRegistry', args: [p.new_adapter_registry] }),
+  add_adapter: (p) => ({ functionName: 'addAdapter', args: [p.adapter] }),
+  remove_adapter: (p) => ({ functionName: 'removeAdapter', args: [p.adapter] }),
+  increase_timelock: (p) => ({ functionName: 'increaseTimelock', args: [p.selector, BigInt(String(p.new_duration_seconds))] }),
+  decrease_timelock: (p) => ({ functionName: 'decreaseTimelock', args: [p.selector, BigInt(String(p.new_duration_seconds))] }),
+  abdicate: (p) => ({ functionName: 'abdicate', args: [p.selector] }),
+  set_performance_fee: (p) => ({ functionName: 'setPerformanceFee', args: [BigInt(String(p.new_fee_wad))] }),
+  set_management_fee: (p) => ({ functionName: 'setManagementFee', args: [BigInt(String(p.new_fee_wad))] }),
+  set_performance_fee_recipient: (p) => ({ functionName: 'setPerformanceFeeRecipient', args: [p.new_recipient] }),
+  set_management_fee_recipient: (p) => ({ functionName: 'setManagementFeeRecipient', args: [p.new_recipient] }),
+  increase_absolute_cap: (p) => ({ functionName: 'increaseAbsoluteCap', args: [p.id_data, BigInt(String(p.new_absolute_cap))] }),
+  increase_relative_cap: (p) => ({ functionName: 'increaseRelativeCap', args: [p.id_data, BigInt(String(p.new_relative_cap_wad))] }),
+  set_force_deallocate_penalty: (p) => ({
+    functionName: 'setForceDeallocatePenalty',
+    args: [p.adapter, BigInt(String(p.new_penalty_wad))],
+  }),
+};
+
+/**
+ * The submitted calldata, rebuilt from REST's decoded `parameters`. Null for `unknown` rows
+ * (Morpho could not decode the call), a type this map lacks, or parameters that do not encode;
+ * those are read from the submit transaction's receipt instead.
+ */
+export function encodePendingAction(action: RestPendingAction): Hex | null {
+  const encoder = action.action_type ? ACTION_ENCODERS[action.action_type] : undefined;
+  if (!encoder || !action.parameters) return null;
+  try {
+    const { functionName, args } = encoder(action.parameters);
+    return encodeFunctionData({
+      abi: VAULT_V2_TIMELOCK_ABI,
+      functionName,
+      args,
+    } as Parameters<typeof encodeFunctionData>[0]);
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Pending timelocked changes, read from the chain. Morpho GraphQL drops
- * `pendingConfigs.data` and the decoded cap amount on 2026-12-02, and REST has
- * no raw calldata, so: REST lists the submit transactions, each receipt's
- * `Submit` events from this vault give the exact calldata, and
- * `executableAt(data)` keeps only what is still pending (0 once applied or
- * revoked). Throws on any failed read so a short list is never shown as whole.
+ * Pending timelocked changes. REST `/pending-governance-actions` decodes each submitted
+ * call (`action_type` + `parameters`); the calldata is rebuilt from those with
+ * `encodeFunctionData`. A row REST could not decode (`unknown`) falls back to its submit
+ * transaction's receipt, whose `Submit` events from this vault give the exact calldata.
+ * `executableAt(data)` on chain then keeps only what is still pending (0 once applied or
+ * revoked; the indexer can keep listing those) and is the countdown. Throws on any failed
+ * read so a short list is never shown as whole.
  */
 export async function fetchPendingConfigItems(
   vaultAddress: string,
   chainId: number
 ): Promise<PendingConfigItem[]> {
   const vault = getAddress(vaultAddress);
-  const hashes = await fetchPendingTxHashes(vault, chainId);
-  if (hashes.length === 0) return [];
+  const actions = await morphoRestList<RestPendingAction>(
+    `/v0/vaults-v2/${morphoSelector(chainId, vault)}/pending-governance-actions`
+  );
+  if (actions.length === 0) return [];
+
+  const submits = new Map<string, { data: Hex; txHash: string }>();
+  const receiptHashes = new Set<string>();
+  for (const action of actions) {
+    const txHash = action.submitted_transaction_hash?.toLowerCase();
+    if (!txHash) continue;
+    const data = encodePendingAction(action);
+    if (data) submits.set(data.toLowerCase(), { data, txHash });
+    else receiptHashes.add(txHash);
+  }
 
   const client = baseClient();
   const receipts = await Promise.all(
-    hashes.map((hash) => client.getTransactionReceipt({ hash: hash as Hex }))
+    [...receiptHashes].map((hash) => client.getTransactionReceipt({ hash: hash as Hex }))
   );
-  const submits = new Map<string, { data: Hex; txHash: string }>();
   for (const receipt of receipts) {
     for (const log of receipt.logs) {
       if (log.address.toLowerCase() !== vault.toLowerCase()) continue;

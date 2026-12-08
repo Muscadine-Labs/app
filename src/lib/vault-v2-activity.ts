@@ -16,12 +16,6 @@ export interface VaultV2ActivityData {
   error?: string;
 }
 
-/**
- * Morpho REST has no vault-wide activity route (GraphQL `vaultV2transactions` without a user
- * did). Nothing in the app reads a vault-wide feed, so only a wallet's own activity exists.
- */
-export const VAULT_WIDE_ACTIVITY_UNAVAILABLE = 'Vault-wide activity is not available';
-
 function transactionType(type: string): TransactionType {
   switch (type) {
     case 'deposit':
@@ -57,7 +51,7 @@ function isTransfer(item: RestActivityItem): boolean {
 export async function fetchVaultV2ActivityData(
   vaultAddress: string,
   chainId: number,
-  userAddress?: string
+  userAddress: string
 ): Promise<VaultV2ActivityData> {
   const empty: VaultV2ActivityData = {
     transactions: [],
@@ -67,7 +61,6 @@ export async function fetchVaultV2ActivityData(
     assetPriceUsd: 0,
     assetDecimals: DEFAULT_ASSET_DECIMALS,
   };
-  if (!userAddress) return { ...empty, error: VAULT_WIDE_ACTIVITY_UNAVAILABLE };
 
   let items: RestActivityItem[];
   let vault: Awaited<ReturnType<typeof getRestVault>>;

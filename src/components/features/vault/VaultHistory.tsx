@@ -31,9 +31,7 @@ interface VaultHistoryProps {
 }
 
 /**
- * The connected wallet's own deposits, withdrawals and transfers in this vault. Morpho REST has
- * no vault-wide activity route, so there is no "all activity" view (see
- * docs/morpho-rest-migration.md, "Dropped until Morpho adds them").
+ * The connected wallet's own deposits, withdrawals and transfers in this vault.
  */
 export default function VaultHistory({ vaultData }: VaultHistoryProps) {
   const { address } = useConnection();

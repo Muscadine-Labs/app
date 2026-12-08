@@ -38,7 +38,7 @@ REST cannot serve stays dropped until Morpho adds it.
 | `.../history` | `/state/history?lookback=` + `/apy/history?lookback=` + vault + price |
 | `.../allocations` | `/allocations` + each listed market's params, tokens and state |
 | `.../caps` | `/allocations` (market, token and adapter caps) + market params + token symbols |
-| `.../pending` | `/pending-governance-actions` → tx receipts → `Submit` calldata → `executableAt` (chain); fees from the vault, labels from `/allocations` + markets |
+| `.../pending` | `/pending-governance-actions` `action_type` + `parameters` → calldata rebuilt with `encodeFunctionData` (`unknown` rows: tx receipt → `Submit` calldata) → `executableAt` (chain); fees from the vault, labels from `/allocations` + markets |
 
 Period → REST `lookback` (`POSITION_LOOKBACK` in `api-utils.ts`): 7d →
 `seven_days` (hourly), 30d → `thirty_days` (daily), 90d → `ninety_days` (daily),
@@ -50,7 +50,7 @@ route drops it (the live tip from `finalizePositionHistory` covers it).
 
 ---
 
-**Possible simplification (seen 2026-11-29, not done):** `/pending-governance-actions` rows now carry `action_type`, decoded `parameters` (e.g. `id_data`, `new_absolute_cap`) and `executable_at_timestamp`. Re-encoding the call from those parameters with `encodeFunctionData` would drop the one receipt read per pending change; keep the `executableAt(data)` multicall, since the indexer can keep listing an executed or revoked change. It needs a mapping for every `action_type` and a test that the re-encoded calldata matches the `Submit` data byte for byte, so it was left for after the Dec 2 release.
+**Pending calldata (done 2026-12-08):** the calldata is rebuilt from `/pending-governance-actions` `action_type` + `parameters` (every V2 action type in the OpenAPI spec is mapped in `encodePendingAction`), which drops the receipt read for every decoded row. Checked on 2026-12-08 against all 12 decoded pending actions on Base Vault V2s: each matched its `Submit` calldata byte for byte (kept as a test fixture). REST returned 17 of the 29 rows it listed as `unknown` (no parameters), mostly vault-setup batches; those still read the receipt. The `executableAt(data)` multicall stays: the indexer can keep listing an applied or revoked change.
 
 ## 2. Trade-offs (accepted 2026-11-25)
 
@@ -58,7 +58,6 @@ route drops it (the live tip from `finalizePositionHistory` covers it).
 | --- | --- | --- | --- |
 | Headline net APY | `netApy`, instant | Computed (`instantGrossApy` in the complete route): each funded market's supply APY (Adaptive Curve IRM from REST market state, `marketSupplyApy`) weighted by the vault's live supply, over total assets, then `× (1 − performance fee) − management fee`. Falls back to REST `apy-averages?lookback=six_hours` if a market's APY is unknown (non-Adaptive-Curve IRM). | Within 0.02 pp of GraphQL on all four vaults; can be fresher than GraphQL's vault figure (GraphQL's vault `netApy` lagged a market move by minutes). |
 | Market supply APY (allocation table) | `netSupplyApy` | `marketSupplyApy` from REST state, rate at target as of the last accrual (same as Morpho's own figure; adapting it for the time since overstated a market that had not accrued in 2 days by 30%). Other IRMs: REST 6h average. | Within 0.03 pp. |
-| Rewards | `rewards`, APY with rewards | Not in REST (Merkl has its own API). Rewards are 0; no registry vault has any. | — |
 | USD values | Per-point `*Usd` with historical prices | Spot price × amount everywhere, history included. Fine for USDC; cbBTC / WETH history is valued at today's price. | — |
 | Vault APY chart | `avgNetApy` per bucket | REST `apy/history` points are **trailing averages**: `seven_days` → 1-day, `thirty_days` → 7-day, `ninety_days` / `inception` → 30-day. The chart is smoother. | — |
 | Vault 30D charts | Hourly | Daily (`thirty_days`). 7D stays hourly. | — |
@@ -73,36 +72,7 @@ route drops it (the live tip from `finalizePositionHistory` covers it).
 
 Each entry: what is gone, what the app does now, and what to restore.
 
-### 3.1 Vault-wide activity feed
-
-- **Gone:** the History tab's "Show All" (every wallet's deposits / withdrawals
-  in the vault) and what a disconnected visitor saw there. GraphQL
-  `vaultV2transactions` without a user had it; REST only has
-  `/v0/vaults-v2/{v}/users/{u}/position/activity`. Reading `Deposit` /
-  `Withdraw` / `Transfer` logs on chain needs `eth_getLogs` over a long block
-  range, which the free Alchemy tier (10 blocks per call) cannot do.
-- **Now:** History is the connected wallet's own activity only.
-  Disconnected: "Connect a wallet to see your transactions in this vault". The
-  activity route returns 400 without `userAddress`, and
-  `fetchVaultV2ActivityData` returns `VAULT_WIDE_ACTIVITY_UNAVAILABLE`.
-- **To restore** (when REST has e.g. `/v0/vaults-v2/{v}/activity`):
-  1. In `src/lib/vault-v2-activity.ts`, read it when `userAddress` is absent
-     (same row shape as the wallet route: `type`, `data.assets` / `shares`,
-     `tx_hash`, `log_index`, `timestamp`; keep `user` from the row's account).
-  2. In the activity route, accept a missing `userAddress` again and cache that
-     response publicly (`s-maxage=60`).
-  3. In `VaultHistory.tsx`, bring back the Show All / Show Mine toggle and the
-     account column for other wallets (removed in this migration; see git
-     history of that file).
-
-### 3.2 Rewards APR
-
-- **Gone:** reward APR in the APY breakdown (`rewardsApr`, `rewards`).
-- **To restore:** read Merkl's API (or a Morpho REST rewards route if one
-  appears) in the complete route, fill `state.rewards` and raise
-  `state.avgNetApy` above `netApyWithoutRewards` by the reward APR.
-
-### 3.3 Historical USD prices
+### 3.1 Historical USD prices
 
 - **Gone:** per-point USD at that day's price.
 - **To restore:** if REST adds a historical price route, price each point in the
@@ -120,9 +90,7 @@ API key) are listed with `security: ApiKeyAuth`.
 
 | GraphQL field | Used for | REST today | Cheap RPC? | Decision | Watch for |
 | --- | --- | --- | --- | --- | --- |
-| `vaultV2transactions` without a user | History "Show All", visitors' History | Per user only (`/users/{u}/position/activity`) | **No.** Needs `Deposit` / `Withdraw` / `Transfer` logs over the vault's life; free Alchemy caps `eth_getLogs` at 10 blocks per call | Dropped (§3.1) | A vault-wide `/activity` or `/transactions` route |
-| `rewards`, reward APR | APY breakdown | None | **No.** Rewards are off-chain (Merkl) | 0; no registry vault has rewards (§3.2) | A rewards route, or read Merkl's API |
-| Per-point `*Usd` (historical prices) | USD on history and position charts | Spot `/tokens/{t}/price` only | **No.** Chainlink `getRoundData` needs a round id per point (hundreds of calls for a year) | Spot × amount (§3.3) | A token price history route |
+| Per-point `*Usd` (historical prices) | USD on history and position charts | Spot `/tokens/{t}/price` only | **No.** Chainlink `getRoundData` needs a round id per point (hundreds of calls for a year) | Spot × amount (§3.1) | A token price history route |
 | Vault `netApy` (instant) | Headline APY | `/apy-averages` (windows), market state | Not needed: computed from REST market state | Computed (§2) | A `net_apy` field on vault `/state` |
 | `avgNetApy` per history bucket | Overview APY chart | `/apy/history` (trailing averages) | **No.** Per-bucket APY from share price needs archive reads at past blocks | Trailing averages (§2) | Per-bucket APY in `/apy/history` |
 | Hourly 30D series | 30D charts | `thirty_days` is daily | **No** (same archive problem) | Daily (§2) | An `interval` param |
@@ -143,5 +111,5 @@ chain at send time.
 - Public host limit: 750 req/min per IP; 3,334 in 10 min blocks the IP for 7 days.
   Vercel IPs are shared. If 429s show up, request a key and set `MORPHO_API_KEY`.
 - A cold vault page is roughly: complete 6 + markets, allocations 3 + 2 per
-  market, caps the same (shared cache), pending 3 + receipts. All cached 60s on
+  market, caps the same (shared cache), pending 3 (+ one receipt per `unknown` row). All cached 60s on
   the server, so repeat views cost nothing upstream.

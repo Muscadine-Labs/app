@@ -202,7 +202,7 @@ export async function GET(
     const performanceFee = wadToFraction(vault.performance_fee_wad) ?? 0;
     const managementFee = managementFeePerYear(vault.management_fee_wad);
     // REST has no instant vault APY: compute it from the markets (fees after), else Morpho's
-    // 6h average (already net). Rewards are excluded either way (not in REST).
+    // 6h average (already net).
     const gross = instantGrossApy(funded, totalAssetsRaw);
     // A failed average read fails the route (503 below; the client keeps its last data) instead
     // of reporting a made-up 0% APY. Only an average Morpho genuinely does not have (a vault
@@ -287,18 +287,12 @@ export async function GET(
         apy: headlineApy,
         grossApy,
         netApy: headlineApy,
-        // Rewards are not in REST (Merkl has its own API); no registry vault has any.
-        netApyWithoutRewards: headlineApy,
-        avgApy: headlineApy,
-        avgNetApy: headlineApy,
-        maxApy: 0,
         owner: vault.owner ?? '',
         curator: vault.curator ?? '',
         guardian: '',
         timelock: 0,
         fee: performanceFee,
         allocation: [],
-        rewards: [],
       },
     };
     const data = { data: { vaultByAddress } };
