@@ -8,7 +8,7 @@ import {
 
 /**
  * Morpho REST API (`https://api.morpho.org`), server code only. Replaced Morpho GraphQL, which
- * shuts down on 2027-01-29. See `docs/morpho-rest-migration.md` for what each route reads and
+ * shuts down on 2027-01-31. See `docs/morpho-rest-migration.md` for what each route reads and
  * what GraphQL had that REST does not.
  *
  * Responses are `{ data, cursor? }`; lists page with an opaque `cursor` (`null` on the last

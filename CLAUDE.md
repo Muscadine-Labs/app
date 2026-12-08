@@ -240,7 +240,7 @@ v2-only: `depositToVaultV2` / `withdrawFromVaultV2` / `redeemFromVaultV2` / `for
 
 ## Morpho REST & API routes
 
-**Morpho GraphQL is not called anymore.** Morpho shuts it down on **January 29, 2027** (field removal warnings say **2027-01-25**). Every Morpho read is REST (`https://api.morpho.org`) or the chain. What each route reads, the accepted trade-offs, and the features dropped until Morpho adds them (with restore steps) are in **`docs/morpho-rest-migration.md`** — read it before changing a Morpho read. Its §4 gap register lists every GraphQL field REST lacks, whether a cheap RPC read could fill it (none can today), and what route to watch for.
+**Morpho GraphQL is not called anymore.** Morpho shuts it down on **January 31, 2027** (moved from Jan 29; GraphQL warnings now say `removalAt: 2027-01-31`, checked 2026-12-08). Every Morpho read is REST (`https://api.morpho.org`) or the chain. What each route reads, the accepted trade-offs, and the features dropped until Morpho adds them (with restore steps) are in **`docs/morpho-rest-migration.md`** — read it before changing a Morpho read. Its §4 gap register lists every GraphQL field REST lacks, whether a cheap RPC read could fill it (none can today), and what route to watch for.
 **Docs:** https://docs.morpho.org/api/ (OpenAPI: https://docs.morpho.org/openapi.json)
 
 ### Client (`src/lib/morpho-rest.ts`, `morpho-rest-data.ts`, `morpho-rest-wallet.ts`, `vault-v2-markets.ts`)
@@ -617,7 +617,7 @@ Do not bump without checking compatibility:
 | `@reown/appkit` / `@reown/appkit-adapter-wagmi` | **2.x**, same version for both. Its Base Account, Coinbase Wallet and Safe connectors load SDKs that are optional peers of `@wagmi/connectors` 8 (a direct dep). `@base-org/account` 2.6.0 and `@coinbase/wallet-sdk` 4.4.0 are direct deps; the `@reown/appkit-utils` override dedupes AppKit's nested copies onto them. Import connectors from their subpaths (`@wagmi/connectors/baseAccount`), not the barrel. |
 | `typescript` | Stay on **6.x** — `typescript-eslint` (via `eslint-config-next`) peers `typescript <6.1.0` |
 | `@types/node` | Match the Node major in `engines` (**26.x**) |
-| `eslint` | Stay on **9.x** until `eslint-plugin-react` / `jsx-a11y` / `import` (bundled by `eslint-config-next` 16) accept ESLint 10 — their peer ranges stop at 9 and `npm ls` reports the tree invalid on 10 |
+| `eslint` | Stay on **9.x** until `eslint-plugin-react` / `jsx-a11y` / `import` (bundled by `eslint-config-next` 16) accept ESLint 10 — their peer ranges stop at 9 and `npm ls` reports the tree invalid on 10 npm marks ESLint 9 "no longer supported" (seen 2026-12-08); still blocked as of `eslint-config-next` 16.5.1 (bundles `eslint-plugin-react` 7.37.5). Lint-only. |
 | `valtio` | Keep a **root** `valtio` (2.x) — Reown AppKit / WalletConnect must resolve `valtio/vanilla` under Turbopack |
 | `@morpho-org/*-wagmi` 4.x | Not used; check its wagmi peer range before adding |
 

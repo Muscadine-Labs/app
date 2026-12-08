@@ -1,8 +1,8 @@
 # Morpho GraphQL → REST migration (app) — done
 
-Morpho shuts down `https://api.morpho.org/graphql` on **January 29, 2027**; its
-deprecation warnings give **2027-01-25** as the removal date for every field, so
-treat Jan 25 as the deadline. The app no longer calls GraphQL: every Morpho read
+Morpho shuts down `https://api.morpho.org/graphql` on **January 31, 2027** (moved from
+Jan 29; GraphQL deprecation warnings say `removalAt: 2027-01-31`, checked 2026-12-08),
+so that is the deadline. The app no longer calls GraphQL: every Morpho read
 goes through Morpho REST (`src/lib/morpho-rest.ts`) or the chain.
 
 Sources: migration guide https://docs.morpho.org/developers/api/migrate-from-graphql/,

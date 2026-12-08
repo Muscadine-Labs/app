@@ -1,5 +1,5 @@
 **To Work on Today:**
-- **Merge the Morpho REST migration before Jan 25, 2027** (GraphQL fields are removed then). Done on its branch; trade-offs and dropped features: `docs/morpho-rest-migration.md`.
+- **Merge the Morpho REST migration before Jan 31, 2027** (Morpho shuts GraphQL down then; production still reads it until this merges). Done on its branch; trade-offs and dropped features: `docs/morpho-rest-migration.md`.
 - See if we can optimize the repo, such as rpc / api calls
 - Fix when a wallet is not on the sendassets gate, to have a pop up saying this wallet connect deposit into x vaults, you may continue to view positions, withdraw or to view vaults. Than on the vault pages dont have the deposit model, just withdraw. 
 
