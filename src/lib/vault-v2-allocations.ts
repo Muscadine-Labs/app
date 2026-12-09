@@ -80,6 +80,13 @@ function buildIdleRow(args: {
   };
 }
 
+class VaultNotFoundError extends Error {
+  constructor() {
+    super('Vault not found');
+    this.name = 'VaultNotFoundError';
+  }
+}
+
 /** Allocation table rows from Morpho REST `/allocations` + each market's params and state. */
 export async function loadVaultV2Allocations(
   vaultAddress: string,
@@ -89,7 +96,11 @@ export async function loadVaultV2Allocations(
     getRestVault(chainId, vaultAddress),
     getRestVaultState(chainId, vaultAddress),
     getRestVaultAllocations(chainId, vaultAddress),
-  ]);
+  ]).catch((error: unknown) => {
+    // Only a 404 on the vault's own reads means the vault is unknown; a missing market or token
+    // further down is an allocation load error.
+    throw isMorphoRestNotFound(error) ? new VaultNotFoundError() : error;
+  });
   const assetSymbol = vault.asset.symbol ?? 'Asset';
   const assetDecimals = resolveAssetDecimals(assetSymbol, vault.asset.decimals);
 
@@ -157,7 +168,7 @@ export async function fetchVaultV2AllocationData(
   try {
     return await loadVaultV2Allocations(vaultAddress, chainId);
   } catch (err) {
-    if (isMorphoRestNotFound(err)) return { allocations: [], error: 'Vault not found' };
+    if (err instanceof VaultNotFoundError) return { allocations: [], error: 'Vault not found' };
     if (isMorphoRestRateLimited(err)) {
       return { allocations: [], error: 'Morpho API rate limit exceeded', rateLimited: true };
     }

@@ -106,32 +106,36 @@ export async function GET(
     // Position, lifetime profit (Morpho's average-cost `net_earnings_assets`) and the asset.
     let position: VaultV2PositionData | null;
     try {
-      const [restPosition, pnl, vault] = await Promise.all([
-        fetchPosition(chainId, vaultAddress, userAddress),
-        fetchPositionNetEarnings(chainId, vaultAddress, userAddress).catch((error: unknown) => {
-          if (isMorphoRestNotFound(error)) return undefined;
-          throw error;
-        }),
-        getRestVault(chainId, vaultAddress),
-      ]);
-      const price = await tryGetRestTokenPriceUsd(chainId, vault.asset.address);
-      const decimals = vault.asset.decimals;
-      const usd = (raw: string | undefined) =>
-        raw === undefined || price === null ? undefined : rawAmountToDecimal(toBigInt(raw), decimals) * price;
-      position = {
-        assets: restPosition.assets,
-        assetsUsd: usd(restPosition.assets) ?? 0,
-        shares: restPosition.shares,
-        pnl,
-        pnlUsd: usd(pnl),
-        vault: { asset: { symbol: vault.asset.symbol ?? undefined, decimals } },
+      // Only a 404 on the position itself means "no position": a metadata or profit failure
+      // must stay a retryable error, whichever request finishes first.
+      const notFoundAs = <T,>(value: T) => (error: unknown) => {
+        if (isMorphoRestNotFound(error)) return value;
+        throw error;
       };
-    } catch (error) {
-      if (!isMorphoRestNotFound(error)) {
-        // A failed or rate-limited read is unknown, never "earned 0".
-        return earnedInterestUnavailable(error instanceof Error ? error.message : String(error));
+      const [restPosition, pnl, vault] = await Promise.all([
+        fetchPosition(chainId, vaultAddress, userAddress).catch(notFoundAs(null)),
+        fetchPositionNetEarnings(chainId, vaultAddress, userAddress).catch(notFoundAs(undefined)),
+        getRestVault(chainId, vaultAddress).catch(notFoundAs(null)),
+      ]);
+      if (!restPosition || !vault) {
+        position = null;
+      } else {
+        const price = await tryGetRestTokenPriceUsd(chainId, vault.asset.address);
+        const decimals = vault.asset.decimals;
+        const usd = (raw: string | undefined) =>
+          raw === undefined || price === null ? undefined : rawAmountToDecimal(toBigInt(raw), decimals) * price;
+        position = {
+          assets: restPosition.assets,
+          assetsUsd: usd(restPosition.assets) ?? 0,
+          shares: restPosition.shares,
+          pnl,
+          pnlUsd: usd(pnl),
+          vault: { asset: { symbol: vault.asset.symbol ?? undefined, decimals } },
+        };
       }
-      position = null;
+    } catch (error) {
+      // A failed or rate-limited read is unknown, never "earned 0".
+      return earnedInterestUnavailable(error instanceof Error ? error.message : String(error));
     }
 
     const registryVault = findVaultByAddress(vaultAddress);
@@ -268,6 +272,14 @@ export async function GET(
     }
 
     if (activityData && hasActivityFlow) {
+      // A transfer whose value could not be resolved (both share-price reads failed) has no
+      // cost basis: counting it as 0 would report the transferred balance as earnings.
+      const unvalued = [...deposits, ...withdrawals].some(
+        (tx) => tx.assets === undefined || tx.assets === null || tx.assets === ''
+      );
+      if (unvalued) {
+        return earnedInterestUnavailable('A vault transfer could not be valued');
+      }
       return buildActivityEarnedResponse(
         currentAssetsRaw,
         activityData,

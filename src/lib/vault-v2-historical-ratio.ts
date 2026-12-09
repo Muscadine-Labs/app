@@ -44,11 +44,18 @@ export function sharesToAssetsAt(
   }
   const a = lookup[lo]!;
   const b = lookup[hi]!;
-  const va = assetsAtPoint(amount, a);
-  const vb = assetsAtPoint(amount, b);
   const span = BigInt(b.timestamp - a.timestamp);
-  if (span <= BigInt(0)) return va.toString();
-  return (va + ((vb - va) * BigInt(timestamp - a.timestamp)) / span).toString();
+  if (span <= BigInt(0)) return assetsAtPoint(amount, a).toString();
+  const dt = BigInt(timestamp - a.timestamp);
+  if (a.totalSupply <= BigInt(0) || b.totalSupply <= BigInt(0)) {
+    const va = assetsAtPoint(amount, a);
+    const vb = assetsAtPoint(amount, b);
+    return (va + ((vb - va) * dt) / span).toString();
+  }
+  // Interpolate the exact ratios and divide once, so rounding each end first cannot lose a unit.
+  const numerator =
+    amount * (a.totalAssets * b.totalSupply * (span - dt) + b.totalAssets * a.totalSupply * dt);
+  return (numerator / (a.totalSupply * b.totalSupply * span)).toString();
 }
 
 /** Raw assets for `shares` at a vault's current totals. */

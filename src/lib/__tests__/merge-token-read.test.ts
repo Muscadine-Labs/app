@@ -28,6 +28,14 @@ describe('mergeTokenRead', () => {
     expect(mergeTokenRead(prev, '0xw', { tokens: [], ok: true, failed: [] }).tokens).toEqual([]);
   });
 
+  it('updates the balances a partial registry read did get, keeping the rest', () => {
+    const next = mergeTokenRead(prev, '0xw', { tokens: [tok(A, BigInt(9))], ok: false, failed: null, partial: true });
+    expect(next.tokens.map((t) => [t.address, t.balance])).toEqual([
+      [A, BigInt(9)],
+      [B, BigInt(2)],
+    ]);
+  });
+
   it('never keeps another wallet\'s tokens', () => {
     expect(mergeTokenRead(prev, '0xother', { tokens: [], ok: false, failed: null })).toEqual({
       address: '0xother',

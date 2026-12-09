@@ -162,7 +162,9 @@ export async function GET(
           assetsRaw,
         };
       })
-      .filter((item) => item.timestamp >= MIN_VALID_TIMESTAMP && item.timestamp >= startTime);
+      // A bucket stamped after `now` (the request crossed an hour) would let the closing zero
+      // point land before it; `now` is the end of the series.
+      .filter((item) => item.timestamp >= MIN_VALID_TIMESTAMP && item.timestamp >= startTime && item.timestamp <= now);
     const interval = bucketSeconds(buckets);
 
     // Keep real empty days on an open position; only the current interval's

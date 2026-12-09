@@ -8,7 +8,7 @@ import {
 
 /**
  * Morpho REST API (`https://api.morpho.org`), server code only. Replaced Morpho GraphQL, which
- * shuts down on 2027-01-29. See `docs/morpho-rest-migration.md` for what each route reads and
+ * shuts down on 2027-01-31. See `docs/morpho-rest-migration.md` for what each route reads and
  * what GraphQL had that REST does not.
  *
  * Responses are `{ data, cursor? }`; lists page with an opaque `cursor` (`null` on the last
@@ -136,7 +136,22 @@ async function requestOnce(
     }
 
     if (response.ok) {
-      const body = (await response.json().catch(() => null)) as Envelope<unknown> | null;
+      let body: Envelope<unknown> | null;
+      try {
+        body = (await response.json()) as Envelope<unknown> | null;
+      } catch (error) {
+        // The body can fail after 200 headers (connection cut, timeout): a transport failure,
+        // so it is retried and can fall back to the last good response.
+        lastError = new MorphoRestError(
+          `Morpho REST body read failed: ${error instanceof Error ? error.message : String(error)}`,
+          0
+        );
+        if (attempt < MORPHO_MAX_RETRIES) {
+          await sleep(1000 * attempt);
+          continue;
+        }
+        break;
+      }
       if (!body || typeof body !== 'object' || !('data' in body)) {
         throw new MorphoRestError('Morpho REST response has no data', response.status);
       }

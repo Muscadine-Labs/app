@@ -69,6 +69,8 @@ export function stripIncompleteVaultHistoryBuckets<
     sharePrice?: number;
     apy?: number;
     netApy?: number;
+    /** `false` = Morpho has no APY for this bucket (a known gap, not an in-progress bucket). */
+    hasApy?: boolean;
   },
 >(history: T[]): T[] {
   let end = history.length;
@@ -76,7 +78,9 @@ export function stripIncompleteVaultHistoryBuckets<
     const point = history[end - 1];
     const zeroTvl = !hasVaultTvl(point);
     // In-progress buckets often have TVL but APY not yet computed.
+    // A bucket flagged `hasApy: false` is complete with an APY gap: keep its TVL and share price.
     const zeroApyWithTvl =
+      point.hasApy !== false &&
       (point.totalAssetsUsd ?? 0) > 0 &&
       (point.apy ?? 0) === 0 &&
       (point.netApy ?? 0) === 0;

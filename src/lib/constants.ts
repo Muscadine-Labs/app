@@ -33,7 +33,7 @@ export const MORPHO_DISCLAIMER_URL = 'https://morpho.org/disclaimers' as const;
 /** Delay before follow-up balance refresh after tx (Morpho indexer lag). */
 export const POST_TX_BALANCE_REFRESH_DELAY_MS = 5000;
 
-// Morpho REST API (GraphQL shuts down on 2027-01-29; see docs/morpho-rest-migration.md)
+// Morpho REST API (GraphQL shuts down on 2027-01-31; see docs/morpho-rest-migration.md)
 export const MORPHO_REST_URL = 'https://api.morpho.org' as const;
 /** How long vault-level Morpho reads are reused (Next data cache + in-memory), in seconds. */
 export const MORPHO_REST_REVALIDATE_SECONDS = 60;

@@ -44,7 +44,7 @@ export async function GET(
       );
     }
 
-    // Morpho REST only has a wallet's own activity; there is no vault-wide feed.
+    // History is the connected wallet's own activity.
     if (!userAddress || !isValidEthereumAddress(userAddress)) {
       return NextResponse.json(
         {

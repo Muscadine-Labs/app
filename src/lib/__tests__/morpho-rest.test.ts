@@ -74,6 +74,11 @@ describe('marketSupplyApy (Adaptive Curve IRM)', () => {
     expect(apy).toBeCloseTo(Math.pow(1.04, 0.9) - 1, 9);
   });
 
+  it('returns null (unknown, not 0%) when the rate at target is missing', () => {
+    const state = { total_supply_assets: '1000', total_borrow_assets: '900', fee_wad: '0', rate_at_target_per_second_wad: null, last_accrual_timestamp: 100 };
+    expect(marketSupplyApy(irm, state)).toBeNull();
+  });
+
   it('applies the market fee and returns null for another IRM', () => {
     const state = { total_supply_assets: '1000', total_borrow_assets: '900', fee_wad: '100000000000000000', rate_at_target_per_second_wad: rateAtTarget, last_accrual_timestamp: 100 };
     expect(marketSupplyApy(irm, state)).toBeCloseTo(Math.pow(1.04, 0.9 * 0.9) - 1, 9);
