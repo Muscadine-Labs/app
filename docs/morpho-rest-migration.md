@@ -42,8 +42,8 @@ REST cannot serve stays dropped until Morpho adds it.
 
 Period → REST `lookback` (`POSITION_LOOKBACK` in `api-utils.ts`): 7d →
 `seven_days` (hourly), 30d → `thirty_days` (daily), 90d → `ninety_days` (daily),
-1y and all → `inception` (daily; `one_year` is weekly, so 1y keeps the last year
-of inception). Position history for 30d also reads `seven_days` and uses it for
+1y and all → `inception` (daily today; `one_year` is weekly, so 1y keeps the last year
+of inception). Morpho picks `inception` sampling by age (OpenAPI: "selected automatically"; guide: hourly, daily or monthly): checked 2026-12-09, a Base vault 18 months old is still daily, but vaults and markets from 2024 come back **monthly** (~30 points). Our vaults are about a year old. Once they cross that line, 1y cut from inception would have about 12 points, worse than weekly `one_year`, so switch 1y to `one_year` then (watch point spacing). Position history for 30d also reads `seven_days` and uses it for
 the last week, because the vault page and dashboard cut their 7D chart from the
 30d series. REST ends a history with an off-grid point at "now"; the position
 route drops it (the live tip from `finalizePositionHistory` covers it).

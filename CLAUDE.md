@@ -257,7 +257,7 @@ REST `/v0/vaults-v2/{v}` (name, asset, owner, curator, `governance.timelocks`, f
 
 ### V2 history route (`src/app/api/vault/v2/[address]/history/route.ts`)
 
-REST `/state/history` + `/apy/history` with `lookback` from `POSITION_LOOKBACK` (7d hourly, 30d / 90d daily, 1y and all = inception daily, 1y cut to the last year). REST APY points are **trailing averages** (1-day for 7d, 7-day for 30d, 30-day for 90d / all). USD = today's spot price for every point. A point with no APY is sent as `apy: 0` with `hasApy: false`, and the Overview's average line leaves it out.
+REST `/state/history` + `/apy/history` with `lookback` from `POSITION_LOOKBACK` (7d hourly, 30d / 90d daily, 1y and all = inception, daily today, 1y cut to the last year; Morpho turns `inception` monthly for older history (2024 vaults are monthly), so switch 1y to weekly `one_year` once our vaults get there). REST APY points are **trailing averages** (1-day for 7d, 7-day for 30d, 30-day for 90d / all). USD = today's spot price for every point. A point with no APY is sent as `apy: 0` with `hasApy: false`, and the Overview's average line leaves it out.
 
 ### Position history (v2)
 
