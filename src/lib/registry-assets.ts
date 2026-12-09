@@ -1,5 +1,4 @@
 import { getAddress, hexToString, parseAbi, type Address, type PublicClient } from 'viem';
-import { BASE_WETH_ADDRESS } from '@/lib/constants';
 import { getRegistryVaultList, type VaultDefinition } from '@/lib/vaults';
 import { registerTokenMetadata } from '@/lib/token-metadata';
 import { logger } from '@/lib/logger';
@@ -28,16 +27,6 @@ const ERC20_META_ABI = parseAbi([
 /** Older tokens (e.g. MKR-style) return `symbol()` as bytes32. */
 const ERC20_SYMBOL_BYTES32_ABI = parseAbi(['function symbol() view returns (bytes32)']);
 
-/**
- * Well-known Base tokens, used only when the on-chain asset read fails so the app still prices
- * and reads balances for the common vault assets (the behaviour before tokens were dynamic).
- */
-const KNOWN_BASE_TOKENS: readonly RegistryAsset[] = [
-  { address: getAddress('0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'), symbol: 'USDC', decimals: 6 },
-  { address: getAddress('0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf'), symbol: 'cbBTC', decimals: 8 },
-  { address: getAddress(BASE_WETH_ADDRESS), symbol: 'WETH', decimals: 18 },
-];
-
 /** Pure: combine the vault list, each vault's `asset()` and each asset's metadata. */
 export function buildRegistryAssets(
   vaults: readonly Pick<VaultDefinition, 'address'>[],
@@ -63,44 +52,6 @@ export function buildRegistryAssets(
     }
   });
   return { byVault, assets, complete };
-}
-
-/**
- * Pure: the registry vaults whose `symbol` label names a well-known Base token, mapped to it.
- * Used while (or when) the on-chain read fails.
- */
-export function fallbackRegistryAssets(
-  vaults: readonly Pick<VaultDefinition, 'address' | 'symbol'>[] = getRegistryVaultList()
-): RegistryAssets {
-  const byVault: Record<string, RegistryAsset> = {};
-  const used = new Set<string>();
-  for (const vault of vaults) {
-    const known = KNOWN_BASE_TOKENS.find((t) => t.symbol.toUpperCase() === vault.symbol.toUpperCase());
-    if (!known) continue;
-    byVault[vault.address.toLowerCase()] = known;
-    used.add(known.address.toLowerCase());
-  }
-  // WETH stays in the list: native ETH is priced with it.
-  const assets = KNOWN_BASE_TOKENS.filter(
-    (t) => used.has(t.address.toLowerCase()) || t.symbol === 'WETH'
-  );
-  return { byVault, assets, complete: false };
-}
-
-/**
- * A read that missed some vaults keeps what it got and fills the rest from the known Base
- * tokens, so a vault never drops out of balances or prices because one call failed.
- */
-export function withFallbackAssets(
-  read: RegistryAssets | null | undefined,
-  fallback: RegistryAssets = fallbackRegistryAssets()
-): RegistryAssets {
-  if (!read) return fallback;
-  if (read.complete) return read;
-  const byVault = { ...fallback.byVault, ...read.byVault };
-  const seen = new Set(read.assets.map((a) => a.address.toLowerCase()));
-  const assets = [...read.assets, ...fallback.assets.filter((a) => !seen.has(a.address.toLowerCase()))];
-  return { byVault, assets, complete: false };
 }
 
 function decodeSymbol(result: { status: string; result?: unknown } | undefined): string | null {

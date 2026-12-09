@@ -144,14 +144,6 @@ export function VaultDataProvider({ children }: VaultDataProviderProps) {
         const headlineApy = vaultInfo.state?.netApy ?? vaultInfo.state?.apy ?? 0;
         const grossApy =
           (vaultInfo.state as { grossApy?: number })?.grossApy ?? headlineApy;
-        const morphoAvgNetApy = vaultInfo.state?.avgNetApy ?? headlineApy;
-        const netApyWithoutRewards = vaultInfo.state?.netApyWithoutRewards || 0;
-
-        const vaultRewards = vaultInfo.state?.rewards || [];
-        const totalRewardsApr = Math.max(0, morphoAvgNetApy - netApyWithoutRewards);
-        const primaryRewardSymbol = vaultRewards.length > 0 
-          ? vaultRewards[0]?.asset?.symbol || 'MORPHO'
-          : 'MORPHO'; // Default to MORPHO since most rewards are in MORPHO token
         
         // Share price handling
         // For v1 vaults: sharePrice from GraphQL is in raw format (asset decimals), convert to decimal
@@ -207,9 +199,6 @@ export function VaultDataProvider({ children }: VaultDataProviderProps) {
           sharePriceUsd: sharePriceUsd, // Share price in USD
           apy: headlineApy,
           grossApy,
-          netApyWithoutRewards: netApyWithoutRewards,
-          rewardsApr: totalRewardsApr,
-          rewardSymbol: primaryRewardSymbol,
           status: 'active',
           curator: curatorName || curatorAddress || 'Unknown Curator',
           curatorAddress: curatorAddress,
@@ -277,9 +266,6 @@ export function VaultDataProvider({ children }: VaultDataProviderProps) {
       totalSupply: basic.totalSupply ?? '0',
       apy: basic.apy || 0,
       grossApy: basic.grossApy ?? basic.apy ?? 0,
-      netApyWithoutRewards: basic.netApyWithoutRewards || 0,
-      rewardsApr: basic.rewardsApr || 0,
-      rewardSymbol: basic.rewardSymbol || '',
       apyChange: 0,
       totalDeposits: basic.totalDeposits || 0,
       currentLiquidity: basic.currentLiquidity || 0,

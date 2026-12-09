@@ -3,11 +3,9 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { usePublicClient } from 'wagmi';
-import { BASE_CHAIN_ID, BASE_WETH_ADDRESS, STABLECOIN_SYMBOLS } from '@/lib/constants';
+import { BASE_CHAIN_ID, BASE_WETH_ADDRESS } from '@/lib/constants';
 import {
-  fallbackRegistryAssets,
   readRegistryAssets,
-  withFallbackAssets,
   type RegistryAsset,
   type RegistryAssets,
 } from '@/lib/registry-assets';
@@ -33,7 +31,7 @@ interface PriceContextValue {
 /** Retry a failed or partial asset read this often (the read is cheap and never changes once complete). */
 const REGISTRY_RETRY_MS = 30_000;
 
-const STABLECOINS = new Set<string>(STABLECOIN_SYMBOLS.map((s) => s.toUpperCase()));
+const EMPTY_REGISTRY: RegistryAssets = { byVault: {}, assets: [], complete: false };
 
 const PriceContext = createContext<PriceContextValue | null>(null);
 
@@ -55,16 +53,15 @@ export function PriceProvider({ children }: { children: ReactNode }) {
     staleTime: Infinity,
     gcTime: Infinity,
     retry: 3,
-    // Keep trying after a failed or partial read: until then the known Base tokens stand in.
+    // Keep trying after a failed or partial read.
     refetchInterval: (query) =>
       query.state.status === 'error' || query.state.data?.complete === false ? REGISTRY_RETRY_MS : false,
   });
 
-  // Known Base tokens for the vaults whose label names one, until the on-chain read lands.
-  const fallback = useMemo<RegistryAssets>(() => fallbackRegistryAssets(), []);
+  // Only what the vaults themselves report (`asset()`); nothing stands in while it loads.
   const registry = useMemo<RegistryAssets>(
-    () => withFallbackAssets(registryQuery.data, fallback),
-    [registryQuery.data, fallback]
+    () => registryQuery.data ?? EMPTY_REGISTRY,
+    [registryQuery.data]
   );
 
   const assets = registry.assets;
@@ -100,12 +97,10 @@ export function PriceProvider({ children }: { children: ReactNode }) {
       if (!address) return null;
       const key = address === 'ETH' ? BASE_WETH_ADDRESS.toLowerCase() : address.toLowerCase();
       const price = prices?.[key];
-      if (price !== undefined) return price;
-      // No Morpho price (first load failed, or Morpho does not price it): a stablecoin is $1.
-      const asset = assets.find((a) => a.address.toLowerCase() === key);
-      return asset && STABLECOINS.has(asset.symbol.toUpperCase()) ? 1 : null;
+      // No Morpho price (not loaded yet, or Morpho does not price it): unknown, never assumed.
+      return price ?? null;
     },
-    [prices, assets]
+    [prices]
   );
 
   const assetForVault = useCallback(

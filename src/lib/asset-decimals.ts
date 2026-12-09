@@ -105,7 +105,7 @@ function integerStringFromNumber(amount: number): string {
 }
 
 /**
- * Morpho GraphQL position fields (`assets`, `pnl`, etc.) are already in smallest-token units.
+ * Morpho position fields (`assets`, `pnl`, etc.) are already in smallest-token units.
  */
 export function morphoAmountToRaw(amount: number | string | null | undefined): string {
   if (amount === null || amount === undefined) return '0';
@@ -129,6 +129,16 @@ export function morphoAmountToRaw(amount: number | string | null | undefined): s
 /** Convert a raw token amount to a decimal number via string (safer than Number(bigint)). */
 export function rawAmountToDecimal(raw: bigint, decimals: number): number {
   if (raw <= BigInt(0) || decimals < 0) return 0;
+  try {
+    return Number(formatUnits(raw, decimals));
+  } catch {
+    return 0;
+  }
+}
+
+/** Same as `rawAmountToDecimal` but keeps the sign (profit can be negative). */
+export function signedRawAmountToDecimal(raw: bigint, decimals: number): number {
+  if (decimals < 0) return 0;
   try {
     return Number(formatUnits(raw, decimals));
   } catch {

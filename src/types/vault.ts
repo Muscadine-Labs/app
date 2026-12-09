@@ -44,9 +44,6 @@ export interface Vault {
     assetDecimals?: number; // Asset decimals for formatting
     apy?: number; // Headline net APY (Morpho netApy)
     grossApy?: number; // Gross APY before vault fees (Morpho apy)
-    netApyWithoutRewards?: number; // Net APY without reward incentives
-    rewardsApr?: number; // Rewards APR from incentives
-    rewardSymbol?: string; // Symbol of reward token
     apyChange?: number; // APY change (positive/negative)
     totalDeposits?: number; // Total deposits in USD
     currentLiquidity?: number; // Instant liquidity USD (idle + liquidity adapter) — transact checks
@@ -75,7 +72,7 @@ export interface Vault {
     /** Max share price growth, per second, WAD-scaled (Vault V2 `maxRate`). */
     maxRate?: string | null;
     liquidityAdapterAddress?: string | null;
-    /** Morpho GraphQL `__typename`, e.g. `MorphoMarketV1Adapter` or `MorphoVaultV2Adapter`. */
+    /** Adapter type name (from Morpho REST `adapter_kind`), e.g. `MorphoMarketV1Adapter`. */
     liquidityAdapterType?: string | null;
     
     // Fees
@@ -98,9 +95,6 @@ export interface MorphoVaultData extends Vault {
     totalSupply: string; // Total supply of vault shares (in wei)
     apy: number;
     grossApy: number;
-    netApyWithoutRewards: number;
-    rewardsApr: number;
-    rewardSymbol: string;
     apyChange: number;
     totalDeposits: number;
     currentLiquidity: number;
