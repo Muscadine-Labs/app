@@ -115,9 +115,10 @@ export async function GET(
       const [restPosition, pnl, vault] = await Promise.all([
         fetchPosition(chainId, vaultAddress, userAddress).catch(notFoundAs(null)),
         fetchPositionNetEarnings(chainId, vaultAddress, userAddress).catch(notFoundAs(undefined)),
-        getRestVault(chainId, vaultAddress).catch(notFoundAs(null)),
+        // The vault's own metadata is required: a 404 there is a failed read, not "no position".
+        getRestVault(chainId, vaultAddress),
       ]);
-      if (!restPosition || !vault) {
+      if (!restPosition) {
         position = null;
       } else {
         const price = await tryGetRestTokenPriceUsd(chainId, vault.asset.address);
@@ -262,8 +263,9 @@ export async function GET(
     const hasActivityFlow =
       !!activityData && (deposits.length > 0 || withdrawals.length > 0);
 
-    // Holding shares with no pnl and no activity read: the amount is unknown, not 0.
-    if (hasPosition && !activityData) {
+    // No pnl and no activity read: the amount is unknown, not 0, with or without a current
+    // position (a closed position can still have earned).
+    if (!activityData) {
       return earnedInterestUnavailable('Vault activity unavailable');
     }
 
