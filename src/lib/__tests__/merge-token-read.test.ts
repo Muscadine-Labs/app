@@ -36,6 +36,22 @@ describe('mergeTokenRead', () => {
     ]);
   });
 
+  it('drops a token a partial registry read found at zero', () => {
+    const next = mergeTokenRead(prev, '0xw', {
+      tokens: [],
+      ok: false,
+      failed: null,
+      partial: true,
+      read: [A],
+    });
+    expect(next.tokens.map((t) => [t.address, t.balance])).toEqual([[B, BigInt(2)]]);
+  });
+
+  it('keeps every balance when an incomplete registry read found no assets', () => {
+    const next = mergeTokenRead(prev, '0xw', { tokens: [], ok: false, failed: null, partial: true, read: [] });
+    expect(next.tokens).toEqual(prev.tokens);
+  });
+
   it('never keeps another wallet\'s tokens', () => {
     expect(mergeTokenRead(prev, '0xother', { tokens: [], ok: false, failed: null })).toEqual({
       address: '0xother',

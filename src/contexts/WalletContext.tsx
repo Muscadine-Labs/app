@@ -184,6 +184,11 @@ interface TokenRead {
    * balances in `tokens` were read. They update; every other token keeps its last value.
    */
   partial?: boolean;
+  /**
+   * With `partial`: lowercase addresses whose balance was read, zero balances included (those are
+   * not in `tokens`), so a token now at 0 drops instead of keeping its old balance.
+   */
+  read?: string[];
 }
 
 /**
@@ -197,7 +202,10 @@ export function mergeTokenRead(
 ): { address: string | null; tokens: TokenBalance[] } {
   if (prev.address !== owner) return { address: owner, tokens: read.tokens };
   if (read.failed === null && read.partial) {
-    const readSet = new Set(read.tokens.map((t) => t.address.toLowerCase()));
+    const readSet = new Set([
+      ...(read.read ?? []),
+      ...read.tokens.map((t) => t.address.toLowerCase()),
+    ]);
     const kept = prev.tokens.filter((t) => !readSet.has(t.address.toLowerCase()));
     return { address: owner, tokens: [...read.tokens, ...kept] };
   }
@@ -269,7 +277,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       // Only the assets the vaults report. A failed read throws (caught below: the last token
       // list is kept); a partial read reads what it has and keeps the rest from before.
       const { assets, complete } = await readRegistryAssets(publicClient);
-      if (assets.length === 0) return { tokens: [], ok: true, failed: [] };
+      // An incomplete, empty list read nothing: keep every balance from before.
+      if (assets.length === 0) {
+        return complete
+          ? { tokens: [], ok: true, failed: [] }
+          : { tokens: [], ok: false, failed: null, partial: true, read: [] };
+      }
       const wallet = getAddress(walletAddress);
       const results = await publicClient.multicall({
         allowFailure: true,
@@ -291,7 +304,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         .filter((_, i) => results[i].status !== 'success')
         .map((asset) => asset.address.toLowerCase());
       // Registry incomplete: what was read updates; unread and missing tokens keep their values.
-      if (!complete) return { tokens, ok: false, failed: null, partial: true };
+      if (!complete) {
+        const read = assets
+          .filter((_, i) => results[i].status === 'success')
+          .map((asset) => asset.address.toLowerCase());
+        return { tokens, ok: false, failed: null, partial: true, read };
+      }
       return { tokens, ok: failed.length === 0, failed };
     } catch {
       return { tokens: [], ok: false, failed: null };
