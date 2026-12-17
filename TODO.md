@@ -4,6 +4,7 @@
 - Fix when a wallet is not on the sendassets gate, to have a pop up saying this wallet connect deposit into x vaults, you may continue to view positions, withdraw or to view vaults. Than on the vault pages dont have the deposit model, just withdraw. 
 
 **Future (optional):**
+- Morpho REST `inception` history turns monthly for older vaults (2024 vaults are monthly; ours are daily as of 2026-12-09). When our vaults' `inception` points stop being daily, move the 1y chart to `one_year` (weekly) — `POSITION_LOOKBACK` in `api-utils.ts`; see `docs/morpho-rest-migration.md` §1.
 - When Morpho REST adds a historical token price route, price history points at their own day (`docs/morpho-rest-migration.md` §3.1). Every GraphQL field REST lacks, with the RPC check and what to watch for, is in §4 (gap register); re-check the OpenAPI spec against it now and then.
 - Have multichain for viewing such as with stocks, vaults like robinhood chain. With the actual functions on settings be able to switch the chain.
 - Smart wallet (AA) deposit issue when USDC is used for gas — investigate before changing tx code.
