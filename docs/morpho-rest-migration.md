@@ -82,7 +82,7 @@ Each entry: what is gone, what the app does now, and what to restore.
 
 ## 4. Gap register: GraphQL fields REST does not have
 
-Checked 2026-11-29 against https://docs.morpho.org/openapi.json. For each gap: could one cheap
+Checked 2026-11-29, re-checked **2026-12-17** against https://docs.morpho.org/openapi.json. New since: vault `/positions` (every holder), market `/supply-positions`, `/borrow-positions`, `/transactions` (incl. liquidations with bad debt), `/public-allocator-vaults`, `/v0/blocks/{b}/timestamp`, `/v0/curators`; vault `state/history` gained `pa_reallocatable_assets`; `apy/history` gained `lookback=six_hours` and `apy_excluding_loss`. None of them fills a row below (curator uses the holder and market routes). Still missing: a token price history route, per-bucket APY, an `interval` param, and a vault `net_apy`. For each gap: could one cheap
 on-chain read (a multicall the app already makes, or one more call in it) fill it? If yes it
 would be added; if not, it stays dropped until Morpho adds a field. **Re-check the spec before
 touching any row**: Morpho keeps adding routes, and private routes (`private.api.morpho.org`,
