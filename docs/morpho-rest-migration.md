@@ -31,6 +31,7 @@ REST cannot serve stays dropped until Morpho adds it.
 | --- | --- |
 | `/api/prices` | `/v0/tokens/{t}/price` (spot) + `/v0/tokens/{t}` (logo), per token |
 | `/api/user/morpho-positions` | `/v0/vaults-v2/users/{u}/positions?chain_ids=&active_only=`, then per row `/v0/vaults-v2/{v}` (name, asset), price, and `/position/performance` (open positions only) |
+| `.../period-earnings` | `/position/performance` ×4: now, and `as_of_date` 7 / 30 / 365 days back (nearest UTC midnight) |
 | `.../earned-interest` | `/position`, `/position/performance` (`net_earnings_assets`), vault, price; activity fallback unchanged |
 | `.../position-history` | `/position/history?lookback=` + `/position` (live tip) + vault + price |
 | `.../activity` | `/position/activity` (wallet only); transfers valued from `/state/history` totals |
@@ -99,14 +100,14 @@ API key) are listed with `security: ApiKeyAuth`.
 
 **Re-checked 2026-12-24** (OpenAPI spec + live calls): no route the app reads was removed or
 deprecated, and no row above changed (token price history is still a 404). `inception` history is
-still daily on all four registry vaults. In the spec but not in these notes before, neither used yet:
+still daily on all four registry vaults. In the spec but not in these notes before:
 
-- `/position/performance?as_of_date=YYYY-MM-DD` (public): earnings up to the start of that UTC day.
-  Today's `net_earnings_assets` minus that figure is Morpho's own "past week / month / year" number,
-  which could replace the position-history estimate in `buildPastEarningsRows`. Checked on a mfUSDC
-  holder: 130.08 now, 77.53 as of 2026-11-24, so 52.55 USDC in 30 days.
+- `/position/performance?as_of_date=YYYY-MM-DD` (public), **used by `/period-earnings`**: earnings up
+  to the start of that UTC day. Today's `net_earnings_assets` minus that figure is the past week /
+  month / year; all time is today's figure. Checked live: 0 for a position not opened yet, the final
+  value for one closed before the date (so a period after the exit reads 0).
 - `/v0/vaults-v2/{v}/users/{u}/withdrawal-options` (public): one user's exits (withdraw, force
-  withdraw, redeem in kind) with max assets and penalty. Useful for an in-kind redemption preview.
+  withdraw, redeem in kind) with max assets and penalty. Not used yet. Useful for an in-kind redemption preview.
   It is an indexed quote, so the send path must keep reading the chain.
 
 The send path never depends on any of these: amounts, gates, caps and force plans are read on

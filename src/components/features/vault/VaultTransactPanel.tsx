@@ -23,7 +23,7 @@ import { parseTransactionAmount } from '@/lib/liquidity-utils';
 import {
   buildPastEarningsRows,
   buildProjectedEarningsRows,
-  type ActivityFlowEvent,
+  type PeriodEarnings,
 } from '@/lib/interest-utils';
 
 type RewardsMode = 'past' | 'future';
@@ -35,14 +35,11 @@ interface VaultTransactPanelProps {
   positionDecimals: number;
   /** Null while the on-chain balance is still loading. */
   currentAssetsRaw: bigint | null;
-  history: Array<{ timestamp: number; assets: number }>;
-  events: ActivityFlowEvent[] | null;
-  nowTs: number;
+  /** Morpho's earnings per past period; null while loading or when the read failed. */
+  pastEarnings: PeriodEarnings | null;
+  pastEarningsLoading: boolean;
   assetPriceUsd: number;
   isConnected: boolean;
-  earningsLoading: boolean;
-  activityLoading: boolean;
-  activityError: boolean;
   canDeposit: boolean;
   /** A successful gate read says this wallet cannot deposit. */
   depositGateBlocked: boolean;
@@ -86,14 +83,10 @@ export function VaultTransactPanel({
   onTabChange,
   positionDecimals,
   currentAssetsRaw,
-  history,
-  events,
-  nowTs,
+  pastEarnings,
+  pastEarningsLoading,
   assetPriceUsd,
   isConnected,
-  earningsLoading,
-  activityLoading,
-  activityError,
   canDeposit,
   depositGateBlocked: gateBlocked,
 }: VaultTransactPanelProps) {
@@ -151,16 +144,17 @@ export function VaultTransactPanel({
 
   const pastRows = useMemo(
     () =>
-      buildPastEarningsRows({
-        nowTs,
-        decimals: positionDecimals,
-        assetPriceUsd,
-        currentAssetsRaw: positionAssets,
-        history,
-        events,
-      }),
-    [assetPriceUsd, positionAssets, events, history, nowTs, positionDecimals]
+      pastEarnings
+        ? buildPastEarningsRows({
+            earnings: pastEarnings,
+            decimals: positionDecimals,
+            assetPriceUsd,
+          })
+        : [],
+    [assetPriceUsd, pastEarnings, positionDecimals]
   );
+  // Nothing held and nothing ever earned: say so instead of four zero rows.
+  const neverEarned = positionAssets <= BigInt(0) && pastEarnings?.all === '0';
 
   // Until the balance loads, stay on Past so a holder does not see Future flash first.
   const rewardsMode: RewardsMode =
@@ -381,15 +375,18 @@ export function VaultTransactPanel({
             </div>
 
             {rewardsMode === 'past' ? (
-              !positionKnown || earningsLoading || activityLoading ? (
+              isConnected && (!positionKnown || pastEarningsLoading) ? (
                 <p className="py-2 text-xs text-[var(--foreground-muted)]">Loading rewards…</p>
               ) : (
               <>
-                {pastRows.map((row) => (
+                {(neverEarned ? [] : pastRows).map((row) => (
                   <StatsRow
                     key={row.label}
                     label={row.label}
                     value={
+                      row.raw === null ? (
+                        '—'
+                      ) : (
                       <span className="flex flex-col items-end">
                         <span>
                           {formatVaultDetailTokenAmount(
@@ -402,18 +399,19 @@ export function VaultTransactPanel({
                           {formatCurrency(Math.max(0, row.usd))}
                         </span>
                       </span>
+                      )
                     }
                   />
                 ))}
-                {pastRows.length === 0 ? (
-                  <p className="pb-2 text-[10px] text-[var(--foreground-muted)] leading-relaxed">
-                    {activityError
+                <p className="pb-2 text-[10px] text-[var(--foreground-muted)] leading-relaxed">
+                  {!isConnected
+                    ? 'Connect a wallet to see past rewards.'
+                    : !pastEarnings
                       ? 'Past rewards could not be loaded. Try again in a moment.'
-                      : !events || events.length === 0
-                        ? 'No deposit or withdraw activity yet, so past periods are hidden.'
-                        : 'No past rewards in this window yet.'}
-                  </p>
-                ) : null}
+                      : neverEarned
+                        ? 'No rewards earned in this vault yet.'
+                        : 'Periods start at midnight UTC.'}
+                </p>
               </>
               )
             ) : (

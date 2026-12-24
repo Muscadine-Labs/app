@@ -128,7 +128,7 @@ The product surface is four curated Morpho Vault V2 contracts in `src/lib/vaults
 | cbBTC | `0x99dcd0D75822BA398F13B2A8852B07c7e137EC70` (mpcbBTC) | — |
 
 **Routes:** `/vault/v2/{address}` only (curated registry addresses).  
-**API:** `/api/vault/v2/{address}/{complete|history|activity|position-history|earned-interest|allocations|caps|pending}`
+**API:** `/api/vault/v2/{address}/{complete|history|activity|position-history|earned-interest|period-earnings|allocations|caps|pending}`
 
 **Vault names in lists:** `preferredVaultName` (`vault-utils.ts`): Morpho `/complete` name, then the positions / registry name, and the `Vault 0x…` placeholder (`vaultAddressPlaceholderName`) only when nothing else has one.
 
@@ -162,6 +162,7 @@ All vault writes go through **`src/lib/transactionUtilsV2.ts`**. ERC-4626 ops an
 | **Liquid balances** | One `balanceOf` multicall over every registry vault asset (`fetchAllTokenBalances` in `WalletContext`), priced by address from Morpho, plus wagmi ETH (priced as WETH) |
 | **Position history (charts)** | REST `/position/history?lookback=` via `/api/vault/v2/.../position-history` (30d also reads `seven_days` for an hourly last week; USD at today's price). Client reads go through `fetchPositionHistoryJson` (`lib/position-history-cache.ts`): 60s cache shared by the dashboard and vault page, in-flight dedupe, failures not kept, cleared by `refreshBalances`; after a transaction `markPositionHistoryTransaction()` (in `refreshBalancesWithPolling`) clears it and stores nothing for 2 minutes while Morpho indexes the transaction. HTTP-200 `{ error }` bodies are failures and are not kept. |
 | **Earned interest** | Morpho REST `/position/performance` `net_earnings_assets` (average cost; GraphQL `pnl`) or activity-based fallback via `/api/vault/v2/.../earned-interest` |
+| **Past rewards (week / month / year / all time)** | `/api/vault/v2/.../period-earnings` + `useVaultPeriodEarnings`: Morpho's lifetime `net_earnings_assets` now minus the same figure at the period start (`as_of_date`, the UTC midnight nearest to one period ago). A period Morpho has no history for is a dash; any other failed read is a 503. Not estimated from position history or activity. |
 | **Vault TVL / APY** | REST `/state`, `/state/history`, `/apy/history` via `/api/vault/v2/.../complete` and `history` |
 | **Headline APY** | Computed instant net APY: funded markets' supply APY (`marketSupplyApy`, Adaptive Curve IRM from REST market state) weighted by the vault's live supply over total assets, `× (1 − perf fee) − mgmt fee`; the vault's REST 6h average when a funded market has no instant rate (another IRM: its 6h average is realized, not instant) or money sits in a non-market adapter. Muscadine vaults have no incentive rewards, so the APY has none. Matches GraphQL `netApy` within 0.02 pp. |
 | **Liquidity in UI** | REST `/state` `withdrawable_assets` (USD = spot price), not `totalAssets` (the withdraw cap is read on chain at send time) |
@@ -282,7 +283,7 @@ REST only has a wallet's own activity (`/position/activity`). The History tab sh
 
 ### Caching
 
-Vault-level reads: 60s (Next data cache + in-memory, see Client). Route responses send `public, s-maxage=60`. Per-wallet routes (`morpho-positions`, `position-history`, `earned-interest`, `activity`) are `force-dynamic`, read Morpho with `revalidate: 0`, and send `private, no-store`, so charts catch up right after a transaction. `earned-interest` returns 503 (`retryable`) when the Morpho position read fails, a holder's activity fallback fails, or that fallback has a transfer it could not value, so the UI shows a dash instead of 0 earned. `/api/prices` returns 502 when every price read fails (a token Morpho does not index is just left out); the client keeps the last prices.
+Vault-level reads: 60s (Next data cache + in-memory, see Client). Route responses send `public, s-maxage=60`. Per-wallet routes (`morpho-positions`, `position-history`, `earned-interest`, `period-earnings`, `activity`) are `force-dynamic`, read Morpho with `revalidate: 0`, and send `private, no-store`, so charts catch up right after a transaction. `earned-interest` returns 503 (`retryable`) when the Morpho position read fails, a holder's activity fallback fails, or that fallback has a transfer it could not value, so the UI shows a dash instead of 0 earned. `/api/prices` returns 502 when every price read fails (a token Morpho does not index is just left out); the client keeps the last prices.
 
 ### Client data
 
@@ -429,6 +430,7 @@ Same Risk Framework / Morpho’s Disclaimer links appear in the **NavBar** Musca
 | Hook | File | Purpose |
 |------|------|---------|
 | `useVaultEarnedInterest` | `hooks/useVaultEarnedInterest.ts` | All-time earned interest for curated vaults |
+| `useVaultPeriodEarnings` | `hooks/useVaultPeriodEarnings.ts` | Past week / month / year / all-time earnings (transact panel, Past rewards) |
 | `useVaultDataFetch` | `hooks/useVaultDataFetch.ts` | Fetch/cache vault API data, list preloader |
 | `useClientOnly` | `hooks/useClientOnly.ts` | `useIsClient()`, `useUnixTimestamp()` — SSR-safe patterns |
 

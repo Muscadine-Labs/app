@@ -17,15 +17,19 @@ export function fetchPosition(chainId: number, vault: string, user: string): Pro
 /**
  * Lifetime net earnings in raw asset units (Morpho's average-cost method; kept after a full
  * withdraw), or `undefined` when Morpho has no figure.
+ *
+ * With `asOfDate` (`YYYY-MM-DD`): the same figure at the start of that UTC day. It is 0 for a
+ * position not opened yet, and the final value for one closed before it.
  */
 export async function fetchPositionNetEarnings(
   chainId: number,
   vault: string,
-  user: string
+  user: string,
+  asOfDate?: string
 ): Promise<string | undefined> {
   const data = await morphoRestGet<{ net_earnings_assets?: string | null }>(
     `${positionPath(chainId, vault, user)}/performance`,
-    undefined,
+    asOfDate ? { as_of_date: asOfDate } : undefined,
     fresh
   );
   return data.net_earnings_assets ?? undefined;
