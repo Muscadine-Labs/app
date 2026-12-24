@@ -30,7 +30,7 @@ type FundedMarkets = {
   markets: MarketDetails[];
   /** Funds sit in an adapter this route cannot rate (not a Blue market adapter). */
   hasUnratedAdapter: boolean;
-} | null;
+};
 
 /** The vault's live supply per funded Blue market, with each market's state. `null` on failure. */
 async function loadFundedMarkets(
@@ -38,7 +38,7 @@ async function loadFundedMarkets(
   vaultAddress: string,
   allocations: RestAllocations,
   liquidityAdapter: string | null | undefined
-): Promise<FundedMarkets> {
+): Promise<FundedMarkets | null> {
   const supplied = new Map<string, bigint>();
   const suppliedByLiquidityAdapter = new Map<string, bigint>();
   const routeAdapter = liquidityAdapter?.toLowerCase();
@@ -89,10 +89,9 @@ const minBig = (a: bigint, b: bigint) => (a < b ? a : b);
  * other adapters' supply there counts, against the cash left after it. GraphQL had this as
  * `forceDeallocatableLiquidity`; REST has the same figure per adapter in `/withdrawal-options`
  * (`force_deallocatable_assets`). Computed here because the funded markets are already read for
- * the APY. Unknown market states count as 0 (shown as less liquidity, never more).
+ * the APY.
  */
 function forceDeallocatableLiquidity(vault: RestVault, funded: FundedMarkets): bigint {
-  if (!funded) return ZERO;
   const routeMarket = vault.liquidity_data?.toLowerCase();
   return funded.markets.reduce((sum, m) => {
     const rawCash = toBigInt(m.state.total_supply_assets) - toBigInt(m.state.total_borrow_assets);
@@ -113,7 +112,7 @@ function forceDeallocatableLiquidity(vault: RestVault, funded: FundedMarkets): b
  * Morpho's vault average instead of mixing in a lookback figure or a 0%.
  */
 function instantGrossApy(funded: FundedMarkets, totalAssets: bigint): number | null {
-  if (!funded || funded.hasUnratedAdapter || totalAssets <= ZERO) return null;
+  if (funded.hasUnratedAdapter || totalAssets <= ZERO) return null;
   let weighted = 0;
   for (const m of funded.markets) {
     if (m.supplyApy === null || m.supplyApySource !== 'instant') return null;
@@ -192,6 +191,13 @@ export async function GET(
     const instantLiquidityRaw = toBigInt(state.withdrawable_assets);
     const idleLiquidityRaw = toBigInt(state.idle_assets);
     const funded = await loadFundedMarkets(chainId, address, allocations, vault.liquidity_adapter);
+    // Unknown market states are not 0 liquidity: fail, so the client keeps its last data.
+    if (!funded) {
+      return NextResponse.json(
+        { error: 'Morpho API temporarily unavailable', retryable: true },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
     const deallocatableLiquidityRaw = forceDeallocatableLiquidity(vault, funded);
 
     const totalAssetsUsd = usd(totalAssetsRaw);
@@ -212,7 +218,7 @@ export async function GET(
       try {
         averageNet = await getRestVaultApy(chainId, address, 'six_hours');
       } catch (error) {
-        logger.warn('Vault APY unavailable: market states and Morpho average both failed', {
+        logger.warn('Vault APY unavailable: no instant rate and the Morpho average failed', {
           address,
           error: error instanceof Error ? error.message : String(error),
         });

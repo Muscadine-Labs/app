@@ -22,6 +22,7 @@ import { ConnectButton } from '@/components/features/wallet';
 import { parseTransactionAmount } from '@/lib/liquidity-utils';
 import {
   buildPastEarningsRows,
+  hasNoEarnings,
   buildProjectedEarningsRows,
   type PeriodEarnings,
 } from '@/lib/interest-utils';
@@ -154,7 +155,7 @@ export function VaultTransactPanel({
     [assetPriceUsd, pastEarnings, positionDecimals]
   );
   // Nothing held and nothing ever earned: say so instead of four zero rows.
-  const neverEarned = positionAssets <= BigInt(0) && pastEarnings?.all === '0';
+  const neverEarned = positionAssets <= BigInt(0) && !!pastEarnings && hasNoEarnings(pastEarnings);
 
   // Until the balance loads, stay on Past so a holder does not see Future flash first.
   const rewardsMode: RewardsMode =

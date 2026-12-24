@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Transaction } from '@/types/api';
 import {
   buildPastEarningsRows,
+  hasNoEarnings,
   computeEarnedInterestFromActivity,
   EARNINGS_PERIOD_SECONDS,
   earningsStartDate,
@@ -63,6 +64,14 @@ describe('periodEarningsRaw', () => {
   it('is unknown, not 0, when either figure is missing', () => {
     expect(periodEarningsRaw('10', undefined)).toBeNull();
     expect(periodEarningsRaw(undefined, '0')).toBeNull();
+  });
+});
+
+describe('hasNoEarnings', () => {
+  it('needs every period to be a known 0', () => {
+    expect(hasNoEarnings({ week: '0', month: '0', year: '0', all: '0' })).toBe(true);
+    expect(hasNoEarnings({ week: null, month: '0', year: '0', all: '0' })).toBe(false);
+    expect(hasNoEarnings({ week: '0', month: '5', year: '0', all: '0' })).toBe(false);
   });
 });
 
