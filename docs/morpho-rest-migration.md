@@ -97,6 +97,18 @@ API key) are listed with `security: ApiKeyAuth`.
 | `forceDeallocatableLiquidity` | Liquidity warning, overview | **Now in REST** (`/withdrawal-options`) | Not needed | Computed from markets already read (§2) | — |
 | Vault `warnings`, `listed`, `metadata` | Not shown to users | None | **No.** Morpho's off-chain curation | Not needed | — |
 
+**Re-checked 2026-12-24** (OpenAPI spec + live calls): no route the app reads was removed or
+deprecated, and no row above changed (token price history is still a 404). `inception` history is
+still daily on all four registry vaults. In the spec but not in these notes before, neither used yet:
+
+- `/position/performance?as_of_date=YYYY-MM-DD` (public): earnings up to the start of that UTC day.
+  Today's `net_earnings_assets` minus that figure is Morpho's own "past week / month / year" number,
+  which could replace the position-history estimate in `buildPastEarningsRows`. Checked on a mfUSDC
+  holder: 130.08 now, 77.53 as of 2026-11-24, so 52.55 USDC in 30 days.
+- `/v0/vaults-v2/{v}/users/{u}/withdrawal-options` (public): one user's exits (withdraw, force
+  withdraw, redeem in kind) with max assets and penalty. Useful for an in-kind redemption preview.
+  It is an indexed quote, so the send path must keep reading the chain.
+
 The send path never depends on any of these: amounts, gates, caps and force plans are read on
 chain at send time.
 
