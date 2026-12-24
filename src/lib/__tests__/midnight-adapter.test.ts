@@ -95,8 +95,10 @@ describe('Midnight loans', () => {
 describe('allocation table', () => {
   let positionsStatus = 200;
   let positions: Array<Record<string, unknown>> = fixtures.positions;
+  let durationCaps = fixtures.durationCaps;
   beforeEach(() => {
     positions = fixtures.positions;
+    durationCaps = fixtures.durationCaps;
     clearMorphoRestCache();
     positionsStatus = 200;
     const markets = fixtures.positions.map((p) => ({ market_id: p.market_id, collaterals: [{ token: USDC, lltv: '860000000000000000' }] }));
@@ -105,7 +107,7 @@ describe('allocation table', () => {
       const ok = (data: unknown) => new Response(JSON.stringify({ data }), { status: 200 });
       if (path.endsWith('/positions')) return positionsStatus === 200 ? ok(positions) : new Response('{}', { status: positionsStatus });
       if (path === '/v0/midnight/markets') return ok(markets);
-      if (path.endsWith('/allocations')) return ok({ allocations: [fixtures.adapter], unscoped_caps: fixtures.durationCaps });
+      if (path.endsWith('/allocations')) return ok({ allocations: [fixtures.adapter], unscoped_caps: durationCaps });
       if (path.endsWith('/state')) return ok({ idle_assets: '0', total_assets: '0', total_supply: '0' });
       if (path.endsWith('/price')) return ok({ price: 1 });
       if (path.includes('/tokens/')) return ok({ address: USDC, decimals: 6, symbol: 'USDC' });
@@ -120,6 +122,15 @@ describe('allocation table', () => {
     vi.useRealTimers();
     const all = fixtures.positions.reduce((s, p) => s + BigInt(p.credit), BigInt(0)).toString();
     expect(data!.caps.filter((c) => c.kind === 'maturity').map((c) => c.allocationRaw)).toEqual([all, all, all, all, '0', '0']);
+  });
+
+  it('keeps a loan-length cap lowered to 0 while loans still count toward it', async () => {
+    durationCaps = fixtures.durationCaps.map((c) => ({ ...c, absolute_cap: '0' }));
+    vi.useFakeTimers({ now: 1_798_133_480_000, toFake: ['Date'] });
+    const { data } = await fetchVaultV2Caps(VAULT, 8453);
+    vi.useRealTimers();
+    // Four lengths hold loans; the two that hold nothing are removed caps.
+    expect(data!.caps.filter((c) => c.kind === 'maturity')).toHaveLength(4);
   });
 
   it('shows one fixed-rate row per loan', async () => {

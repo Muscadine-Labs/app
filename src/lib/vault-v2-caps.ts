@@ -277,7 +277,12 @@ async function loadVaultCaps(vaultAddress: string, chainId: number): Promise<Vau
     getRestVaultAllocations(chainId, vaultAddress),
   ]);
   const caps = allRestCaps(allocations).filter(
-    (cap) => toBigInt(cap.absolute_cap) > BigInt(0) || toBigInt(cap.allocated_assets) > BigInt(0)
+    (cap) =>
+      toBigInt(cap.absolute_cap) > BigInt(0) ||
+      toBigInt(cap.allocated_assets) > BigInt(0) ||
+      // Morpho books loan-length caps at 0 even in use: `mapVaultV2Caps` drops the empty ones
+      // once their use is computed below.
+      (!!cap.cap_data && decodeMidnightCapIdData(cap.cap_data)?.kind === 'duration')
   );
   const marketIds = [...new Set(caps.filter((c) => c.cap_type === 'market_v1' && c.market_id).map((c) => c.market_id!.toLowerCase()))];
   const collateralTokens = [
