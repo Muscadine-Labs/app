@@ -77,7 +77,7 @@ describe('Midnight loans', () => {
   it("values loans like the live adapter's real assets", () => {
     const real = BigInt(fixtures.adapter.caps[0]!.real_assets);
     const total = fixtures.positions.reduce(
-      (sum, p) => sum + midnightLoanValue(BigInt(p.credit), p.effective_apr, p.maturity, 1_798_133_480),
+      (sum, p) => sum + (midnightLoanValue(BigInt(p.credit), p.effective_apr, p.maturity, 1_798_133_480) ?? BigInt(0)),
       BigInt(0)
     );
     expect(Math.abs(Number(total - real)) / 1e6).toBeLessThan(5);
@@ -94,14 +94,16 @@ describe('Midnight loans', () => {
 
 describe('allocation table', () => {
   let positionsStatus = 200;
+  let positions: Array<Record<string, unknown>> = fixtures.positions;
   beforeEach(() => {
+    positions = fixtures.positions;
     clearMorphoRestCache();
     positionsStatus = 200;
     const markets = fixtures.positions.map((p) => ({ market_id: p.market_id, collaterals: [{ token: USDC, lltv: '860000000000000000' }] }));
     vi.stubGlobal('fetch', async (input: string) => {
       const path = new URL(input).pathname;
       const ok = (data: unknown) => new Response(JSON.stringify({ data }), { status: 200 });
-      if (path.endsWith('/positions')) return positionsStatus === 200 ? ok(fixtures.positions) : new Response('{}', { status: positionsStatus });
+      if (path.endsWith('/positions')) return positionsStatus === 200 ? ok(positions) : new Response('{}', { status: positionsStatus });
       if (path === '/v0/midnight/markets') return ok(markets);
       if (path.endsWith('/allocations')) return ok({ allocations: [fixtures.adapter], unscoped_caps: fixtures.durationCaps });
       if (path.endsWith('/state')) return ok({ idle_assets: '0', total_assets: '0', total_supply: '0' });
@@ -126,6 +128,19 @@ describe('allocation table', () => {
     expect(loans).toHaveLength(fixtures.positions.length);
     expect(loans[0]!.name).toMatch(/, due [A-Z][a-z]{2} \d+, 20\d\d$/);
     expect(loans[0]!.morphoUrl).toContain('markets.morpho.org');
+  });
+
+  it('keeps the adapter total when a loan has no rate or no date, never its full credit', async () => {
+    vi.useFakeTimers({ now: 1_798_133_480_000, toFake: ['Date'] });
+    for (const missing of [{ effective_apr: null }, { maturity: null }]) {
+      clearMorphoRestCache();
+      positions = fixtures.positions.map((p, i) => (i === 0 ? { ...p, ...missing } : p));
+      const { allocations } = await loadVaultV2Allocations(VAULT, 8453);
+      expect(allocations.filter((r) => r.rateType === 'fixed').map((r) => r.allocatedAssetsRaw)).toEqual([
+        fixtures.adapter.caps[0]!.real_assets,
+      ]);
+    }
+    vi.useRealTimers();
   });
 
   it('keeps the adapter total when the loans cannot be read', async () => {

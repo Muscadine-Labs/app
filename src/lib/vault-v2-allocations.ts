@@ -83,7 +83,7 @@ function buildIdleRow(args: {
 }
 
 /**
- * One row per fixed-rate loan. When an adapter's loans cannot be read, one row with the adapter's
+ * One row per fixed-rate loan. When an adapter's loans cannot be read or valued, one row with the adapter's
  * total, so the table still adds up to the vault.
  */
 async function loadFixedRateRows(
@@ -112,8 +112,10 @@ async function loadFixedRateRows(
         });
         return [];
       });
-      if (loans.length === 0) return [row({ id: `midnight-${address}`, name: 'Fixed-rate loans', apy: null }, value)];
-      return loans.map((loan) => {
+      // One loan without a value would break the total: show the adapter's own figure instead.
+      const valued = loans.flatMap((loan) => (loan.value === null ? [] : [{ ...loan, value: loan.value }]));
+      if (loans.length === 0 || valued.length < loans.length) return [row({ id: `midnight-${address}`, name: 'Fixed-rate loans', apy: null }, value)];
+      return valued.map((loan) => {
         const collateral = loan.collaterals.map((c) => c.symbol ?? '?').join(' + ') || '?';
         return row(
           {

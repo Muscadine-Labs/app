@@ -76,11 +76,13 @@ const ZERO = BigInt(0);
 /**
  * A loan's value before maturity: `credit / (1 + rate × time left)`, as in the adapter's
  * `realAssets()` (checked against a live adapter in the test). Full credit from maturity on.
+ * Null when the rate is unknown before maturity: never assumed to be the full credit.
  */
-export function midnightLoanValue(credit: bigint, apr: number | null, maturity: number, nowSeconds: number): bigint {
+export function midnightLoanValue(credit: bigint, apr: number | null, maturity: number, nowSeconds: number): bigint | null {
   const left = maturity - nowSeconds;
   if (credit <= ZERO) return ZERO;
-  if (left <= 0 || apr === null || !Number.isFinite(apr) || apr <= 0) return credit;
+  if (left <= 0 || apr === 0) return credit;
+  if (apr === null || !Number.isFinite(apr) || apr < 0) return null;
   const growth = BigInt(Math.round(((apr * left) / SECONDS_PER_YEAR) * Number(RATE_SCALE)));
   return (credit * RATE_SCALE) / (RATE_SCALE + growth);
 }
@@ -103,8 +105,8 @@ export type MidnightLoan = {
   maturity: number;
   /** Owed at maturity, raw vault-asset units. */
   credit: bigint;
-  /** Worth now, raw vault-asset units. */
-  value: bigint;
+  /** Worth now, raw vault-asset units. Null when Morpho has no rate for it. */
+  value: bigint | null;
   /** Fixed yearly rate (fraction). 0 once matured: the loan no longer earns. */
   apr: number | null;
   collaterals: Array<{ symbol: string | null; lltv: string | null }>;
@@ -188,7 +190,9 @@ export async function loadMidnightLoans(
   if (held.length === 0) return [];
   const collaterals = await loadCollaterals(chainId, held.map((h) => h.marketId));
   return held.map(({ row, marketId, credit }) => {
-    const maturity = Number(row.maturity ?? 0);
+    const maturity = Number(row.maturity);
+    // Without a date a loan cannot be valued or counted against caps: loans are unknown.
+    if (!(maturity > 0)) throw new Error(`Midnight position ${marketId} has no maturity`);
     const apr = typeof row.effective_apr === 'number' && Number.isFinite(row.effective_apr) ? row.effective_apr : null;
     return {
       marketId,
