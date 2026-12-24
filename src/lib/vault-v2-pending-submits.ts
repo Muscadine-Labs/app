@@ -1,3 +1,4 @@
+import { decodeMidnightCapIdData, midnightDurationLabel } from '@/lib/midnight-adapter';
 import {
   createPublicClient,
   decodeAbiParameters,
@@ -62,7 +63,7 @@ export type PendingConfigItem = {
   decodedData: {
     functionName?: string | null;
     cap?: string | null;
-    config?: { id?: string | null; type?: string | null } | null;
+    config?: { id?: string | null; type?: string | null; label?: string | null } | null;
     isAllocator?: boolean | null;
     managementFee?: string | null;
     performanceFee?: string | null;
@@ -70,6 +71,13 @@ export type PendingConfigItem = {
     timelock?: string | null;
   };
 };
+
+/** Plain name for a cap that needs no lookup: Midnight loan lengths and loan terms. */
+function capLabelFromIdData(idData: Hex): string | null {
+  const target = decodeMidnightCapIdData(idData);
+  if (!target) return null;
+  return target.kind === 'duration' ? `fixed-rate ${midnightDurationLabel(target.seconds)}` : 'a fixed-rate market';
+}
 
 /** `"this"` → Adapter, `"collateralToken"` → Collateral, `"this/marketParams"` → MarketV1. */
 export function capTypeFromIdData(idData: Hex): string | null {
@@ -100,9 +108,10 @@ export function decodeSubmittedCall(
     case 'increaseAbsoluteCap':
     case 'increaseRelativeCap': {
       const idData = args[0] as Hex;
+      const label = capLabelFromIdData(idData);
       return {
         functionName: call.functionName,
-        decodedData: { cap: str(1), config: { id: keccak256(idData), type: capTypeFromIdData(idData) } },
+        decodedData: { cap: str(1), config: { id: keccak256(idData), type: capTypeFromIdData(idData), ...(label && { label }) } },
       };
     }
     case 'setPerformanceFee':

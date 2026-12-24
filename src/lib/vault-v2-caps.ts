@@ -11,11 +11,19 @@ import {
   type RestToken,
 } from '@/lib/morpho-rest-data';
 import { getMorphoMarketUrl, type MorphoMarketRateType } from '@/lib/morpho-market-url';
+import {
+  decodeMidnightCapIdData,
+  fundedMidnightAdapters,
+  loadMidnightLoans,
+  midnightDurationExposure,
+  midnightDurationLabel,
+} from '@/lib/midnight-adapter';
+import { ADAPTER_LABELS } from '@/lib/vault-details';
 import { BASE_CHAIN_ID } from '@/lib/constants';
 import { logger } from '@/lib/logger';
 
-/** Vault V2 caps: per Morpho market, per collateral token, and per adapter. */
-export type VaultCapKind = 'market' | 'collateral' | 'adapter';
+/** Vault V2 caps: per Morpho market, collateral token, fixed-rate loan length, and adapter. */
+export type VaultCapKind = 'market' | 'collateral' | 'maturity' | 'adapter' | 'other';
 
 export interface VaultCapRow {
   id: string;
@@ -61,6 +69,8 @@ export interface VaultCapsInput {
         __typename?: string | null;
         adapterAddress?: string | null;
         collateralAddress?: string | null;
+        /** A cap Morpho does not name: Midnight loan terms or loan lengths. */
+        raw?: { capId: string; idData: string } | null;
         market?: {
           marketId?: string | null;
           lltv?: NumericLike;
@@ -92,7 +102,7 @@ function basescanTokenUrl(address: string): string {
   return `https://basescan.org/token/${address}`;
 }
 
-const KIND_ORDER: Record<VaultCapKind, number> = { market: 0, collateral: 1, adapter: 2 };
+const KIND_ORDER: Record<VaultCapKind, number> = { market: 0, collateral: 1, maturity: 2, adapter: 3, other: 4 };
 
 function compareRaw(a: string, b: string): number {
   const left = BigInt(a);
@@ -120,11 +130,12 @@ export function mapVaultV2Caps(
   const adapterLabels = new Map<string, string>();
   for (const adapter of vault.adapters?.items ?? []) {
     if (!adapter?.address) continue;
-    const label = adapter.__typename === 'MorphoMarketV1Adapter' ? 'Morpho Blue adapter' : 'Adapter';
+    const label = ADAPTER_LABELS[adapter.__typename ?? ''] ?? 'Adapter';
     adapterLabels.set(adapter.address.toLowerCase(), label);
   }
 
   const caps: VaultCapRow[] = [];
+  const loanLength = new Map<string, number>();
   (vault.caps?.items ?? []).forEach((cap, index) => {
     if (!cap?.data) return;
     const allocationRaw = toRawString(cap.allocation);
@@ -181,11 +192,36 @@ export function mapVaultV2Caps(
         relativeCapWad,
         href: null,
       });
+    } else if (data.raw) {
+      const target = decodeMidnightCapIdData(data.raw.idData);
+      const row = { id: `cap-${data.raw.capId}`, lltv: null, allocationRaw, absoluteCapRaw, relativeCapWad, href: null };
+      if (target?.kind === 'duration') {
+        loanLength.set(row.id, target.seconds);
+        const label = midnightDurationLabel(target.seconds);
+        caps.push({ ...row, kind: 'maturity', label: `${label[0]!.toUpperCase()}${label.slice(1)}`, rateType: null });
+      } else if (target?.kind === 'family') {
+        const symbols = target.collaterals.map(
+          (c) => collateralSymbols.get(c.token.toLowerCase()) ?? shortAddress(c.token)
+        );
+        const only = target.collaterals.length === 1 ? Number(target.collaterals[0]!.lltv) / 1e18 : null;
+        caps.push({
+          ...row,
+          kind: 'market',
+          label: `${symbols.join(' + ') || '?'} / ${vault.asset?.symbol ?? '?'}`,
+          lltv: only,
+          rateType: 'fixed',
+        });
+      } else {
+        caps.push({ ...row, kind: 'other', label: `Cap ${shortAddress(data.raw.capId)}`, rateType: null });
+      }
     }
   });
 
   caps.sort(
-    (a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || compareRaw(a.allocationRaw, b.allocationRaw)
+    (a, b) =>
+      KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+      (loanLength.get(a.id) ?? 0) - (loanLength.get(b.id) ?? 0) ||
+      compareRaw(a.allocationRaw, b.allocationRaw)
   );
 
   return {
@@ -244,8 +280,22 @@ async function loadVaultCaps(vaultAddress: string, chainId: number): Promise<Vau
     (cap) => toBigInt(cap.absolute_cap) > BigInt(0) || toBigInt(cap.allocated_assets) > BigInt(0)
   );
   const marketIds = [...new Set(caps.filter((c) => c.cap_type === 'market_v1' && c.market_id).map((c) => c.market_id!.toLowerCase()))];
-  const collateralTokens = [...new Set(caps.filter((c) => c.cap_type === 'collateral' && c.collateral_address).map((c) => c.collateral_address!.toLowerCase()))];
-  const [markets, tokens] = await Promise.all([
+  const collateralTokens = [
+    ...new Set(
+      caps.flatMap((c) => {
+        if (c.cap_type === 'collateral') return c.collateral_address ? [c.collateral_address.toLowerCase()] : [];
+        const target = c.cap_data ? decodeMidnightCapIdData(c.cap_data) : null;
+        return target?.kind === 'family' ? target.collaterals.map((t) => t.token.toLowerCase()) : [];
+      })
+    ),
+  ];
+  const now = Math.floor(Date.now() / 1000);
+  const [loansByAdapter, markets, tokens] = await Promise.all([
+    Promise.all(
+      fundedMidnightAdapters(allocations).map(
+        async ({ address }) => [address.toLowerCase(), await loadMidnightLoans(chainId, address, now)] as const
+      )
+    ).then((entries) => new Map(entries)),
     Promise.all(marketIds.map((id) => loadCapMarketLabel(chainId, id))),
     Promise.all(collateralTokens.map((t) => getRestToken(chainId, t).catch(() => null))),
   ]);
@@ -284,6 +334,17 @@ async function loadVaultCaps(vaultAddress: string, chainId: number): Promise<Vau
       items.push({ ...base, data: { collateralAddress: cap.collateral_address } });
     } else if (cap.cap_type === 'adapter' && cap.adapter_address) {
       items.push({ ...base, data: { adapterAddress: cap.adapter_address } });
+    } else if (cap.cap_id && cap.cap_data) {
+      const target = decodeMidnightCapIdData(cap.cap_data);
+      const loans = target?.kind === 'duration' ? loansByAdapter.get(target.adapter.toLowerCase()) : undefined;
+      items.push({
+        ...base,
+        allocation:
+          target?.kind === 'duration' && loans
+            ? midnightDurationExposure(loans, target.seconds, now).toString()
+            : base.allocation,
+        data: { raw: { capId: cap.cap_id, idData: cap.cap_data } },
+      });
     }
   }
 

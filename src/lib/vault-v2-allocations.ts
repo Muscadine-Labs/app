@@ -6,6 +6,7 @@ import {
   getRestVaultState,
   rawToNumber,
   toBigInt,
+  type RestAllocations,
   type RestCap,
 } from '@/lib/morpho-rest-data';
 import { loadMarketDetails, loadPrices } from '@/lib/vault-v2-markets';
@@ -14,6 +15,7 @@ import {
   getMorphoMarketUrl,
   type MorphoMarketRateType,
 } from '@/lib/morpho-market-url';
+import { formatMaturityDate, fundedMidnightAdapters, loadMidnightLoans } from '@/lib/midnight-adapter';
 import { resolveAssetDecimals } from '@/lib/asset-decimals';
 import { logger } from '@/lib/logger';
 
@@ -80,6 +82,60 @@ function buildIdleRow(args: {
   };
 }
 
+/**
+ * One row per fixed-rate loan. When an adapter's loans cannot be read, one row with the adapter's
+ * total, so the table still adds up to the vault.
+ */
+async function loadFixedRateRows(
+  chainId: number,
+  allocations: RestAllocations,
+  asset: { assetSymbol: string; assetDecimals: number; priceUsd: number }
+): Promise<VaultMarketAllocation[]> {
+  const row = (fields: Pick<VaultMarketAllocation, 'id' | 'name' | 'apy'> & Partial<VaultMarketAllocation>, value: bigint) => ({
+    kind: 'market' as const,
+    allocatedUsd: rawToNumber(value, asset.assetDecimals) * asset.priceUsd,
+    allocatedAssetsRaw: value.toString(),
+    tokenSymbol: asset.assetSymbol,
+    tokenDecimals: asset.assetDecimals,
+    marketSizeUsd: null,
+    liquidityUsd: null,
+    rateType: 'fixed' as const,
+    ...fields,
+  });
+  const now = Math.floor(Date.now() / 1000);
+  const perAdapter = await Promise.all(
+    fundedMidnightAdapters(allocations).map(async ({ address, value }): Promise<VaultMarketAllocation[]> => {
+      const loans = await loadMidnightLoans(chainId, address).catch((error: unknown) => {
+        logger.warn('Midnight loans unavailable; showing the adapter total', {
+          adapter: address,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return [];
+      });
+      if (loans.length === 0) return [row({ id: `midnight-${address}`, name: 'Fixed-rate loans', apy: null }, value)];
+      return loans.map((loan) => {
+        const collateral = loan.collaterals.map((c) => c.symbol ?? '?').join(' + ') || '?';
+        return row(
+          {
+            id: `${address}-${loan.marketId}`,
+            marketId: loan.marketId,
+            name: `${loan.collaterals.length > 1 ? `${collateral} / ${asset.assetSymbol}` : formatMorphoMarketName(collateral, asset.assetSymbol)}, due ${formatMaturityDate(loan.maturity)}`,
+            morphoUrl: getMorphoMarketUrl(chainId, loan.marketId, collateral, asset.assetSymbol, 'fixed'),
+            apy: loan.apr,
+            // Nothing can be withdrawn before maturity; after it, how much was repaid is unknown.
+            liquidityUsd: loan.maturity > now ? 0 : null,
+            loanSymbol: asset.assetSymbol,
+            collateralSymbol: collateral,
+            lltv: loan.collaterals.length === 1 ? loan.collaterals[0]!.lltv : null,
+          },
+          loan.value
+        );
+      });
+    })
+  );
+  return perAdapter.flat();
+}
+
 class VaultNotFoundError extends Error {
   constructor() {
     super('Vault not found');
@@ -144,12 +200,16 @@ export async function loadVaultV2Allocations(
     };
   });
 
-  const funded = marketRows
-    .filter((row) => toBigInt(row.allocatedAssetsRaw) > BigInt(0))
-    .sort((a, b) => b.allocatedUsd - a.allocatedUsd);
+  const funded = marketRows.filter((row) => toBigInt(row.allocatedAssetsRaw) > BigInt(0));
   const unfunded = marketRows
     .filter((row) => toBigInt(row.allocatedAssetsRaw) === BigInt(0))
     .sort((a, b) => a.name.localeCompare(b.name));
+
+  const loanRows = await loadFixedRateRows(chainId, allocations, {
+    assetSymbol,
+    assetDecimals,
+    priceUsd: priceOf(vault.asset.address),
+  });
 
   const idleRow = buildIdleRow({
     assetSymbol,
@@ -158,7 +218,8 @@ export async function loadVaultV2Allocations(
     priceUsd: priceOf(vault.asset.address),
   });
 
-  return { allocations: [idleRow, ...funded, ...unfunded] };
+  const positions = [...funded, ...loanRows].sort((a, b) => b.allocatedUsd - a.allocatedUsd);
+  return { allocations: [idleRow, ...positions, ...unfunded] };
 }
 
 export async function fetchVaultV2AllocationData(
