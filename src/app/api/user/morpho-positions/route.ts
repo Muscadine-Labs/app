@@ -61,11 +61,15 @@ function mapPosition(
   };
 }
 
-/** Shares × the vault's current `total_assets / total_supply` (cached 60s with vault state). */
-async function liveAssetsForShares(chainId: number, vault: string, shares: string): Promise<bigint> {
+/**
+ * Shares × the vault's current `total_assets / total_supply` (cached 60s with vault state).
+ * `null` when the cached state is from before the vault's first deposit (no supply yet): the
+ * caller then uses the list row's own amount instead of showing 0.
+ */
+async function liveAssetsForShares(chainId: number, vault: string, shares: string): Promise<bigint | null> {
   const state = await getRestVaultState(chainId, vault);
   const totalSupply = toBigInt(state.total_supply);
-  if (totalSupply <= BigInt(0)) return BigInt(0);
+  if (totalSupply <= BigInt(0)) return null;
   return (toBigInt(shares) * toBigInt(state.total_assets)) / totalSupply;
 }
 

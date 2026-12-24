@@ -169,6 +169,11 @@ export function buildPastEarningsRows(options: {
   });
 }
 
+/** True only when every period is known to be 0. An unknown period stays visible as a dash. */
+export function hasNoEarnings(earnings: PeriodEarnings): boolean {
+  return PAST_PERIODS.every(({ id }) => earnings[id] === '0');
+}
+
 export function buildProjectedEarningsRows(options: {
   currentAssetsRaw: bigint;
   netApy: number;
