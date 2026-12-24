@@ -54,6 +54,26 @@ export function buildRegistryAssets(
   return { byVault, assets, complete };
 }
 
+/**
+ * Pure: a new read on top of what earlier reads learned. `asset()` never changes, so a vault this
+ * read missed keeps its asset, and the list is complete once every vault has been read at least once.
+ */
+export function mergeRegistryAssets(
+  vaults: readonly Pick<VaultDefinition, 'address'>[],
+  previous: RegistryAssets | null,
+  next: RegistryAssets
+): RegistryAssets {
+  const byVault = { ...previous?.byVault, ...next.byVault };
+  const assets = new Map<string, RegistryAsset>();
+  let complete = true;
+  for (const vault of vaults) {
+    const asset = byVault[vault.address.toLowerCase()];
+    if (!asset) complete = false;
+    else if (!assets.has(asset.address.toLowerCase())) assets.set(asset.address.toLowerCase(), asset);
+  }
+  return { byVault, assets: [...assets.values()], complete };
+}
+
 function decodeSymbol(result: { status: string; result?: unknown } | undefined): string | null {
   if (result?.status !== 'success') return null;
   const value = result.result;
@@ -141,6 +161,8 @@ async function loadRegistryAssets(client: PublicClient): Promise<RegistryAssets>
 }
 
 let pending: Promise<RegistryAssets> | null = null;
+/** Every asset learned so far, so a partial retry never drops one. */
+let learned: RegistryAssets | null = null;
 
 /**
  * Every registry vault's asset. A complete read is kept for the page's life (`asset()` never
@@ -148,7 +170,10 @@ let pending: Promise<RegistryAssets> | null = null;
  */
 export function readRegistryAssets(client: PublicClient): Promise<RegistryAssets> {
   if (!pending) {
-    const attempt = loadRegistryAssets(client);
+    const attempt = loadRegistryAssets(client).then((result) => {
+      learned = mergeRegistryAssets(getRegistryVaultList(), learned, result);
+      return learned;
+    });
     pending = attempt;
     attempt.then(
       (result) => {
@@ -165,4 +190,5 @@ export function readRegistryAssets(client: PublicClient): Promise<RegistryAssets
 /** Test helper. */
 export function resetRegistryAssetsForTests(): void {
   pending = null;
+  learned = null;
 }

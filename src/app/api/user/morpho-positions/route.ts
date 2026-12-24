@@ -87,7 +87,7 @@ export async function GET(request: NextRequest) {
   try {
     // REST rows carry shares and assets only; name, asset, USD and profit come from other reads.
     const rows = await morphoRestList<RestUserPosition>(
-      `/v0/vaults-v2/users/${userAddress}/positions`,
+      `/v0/vaults-v2/users/${encodeURIComponent(userAddress)}/positions`,
       { chain_ids: chainId, active_only: includeEmpty ? false : true },
       { revalidate: 0, timeoutMs: 20_000 }
     );

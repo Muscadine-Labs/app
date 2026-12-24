@@ -5,7 +5,7 @@ import { morphoRestGet, morphoRestList, morphoSelector } from '@/lib/morpho-rest
 const fresh = { revalidate: 0 } as const;
 
 const positionPath = (chainId: number, vault: string, user: string) =>
-  `/v0/vaults-v2/${morphoSelector(chainId, vault)}/users/${user}/position`;
+  `/v0/vaults-v2/${morphoSelector(chainId, vault)}/users/${encodeURIComponent(user)}/position`;
 
 export type RestPosition = { shares: string; assets: string };
 

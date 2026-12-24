@@ -46,7 +46,8 @@ export function isMorphoRestRateLimited(error: unknown): boolean {
 
 /** `8453:0xAddress`: how REST names a vault, token or market. */
 export function morphoSelector(chainId: number, address: string): string {
-  return `${chainId}:${address}`;
+  // Encoded so a caller's value can never add a path segment (a no-op for a hex address).
+  return `${chainId}:${encodeURIComponent(address)}`;
 }
 
 export type MorphoRestOptions = {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildRegistryAssets } from '@/lib/registry-assets';
+import { buildRegistryAssets, mergeRegistryAssets } from '@/lib/registry-assets';
 import { mapMorphoAssetPrices, parsePriceAddresses, MAX_PRICE_ADDRESSES } from '@/lib/token-prices';
 import {
   registerTokenLogo,
@@ -57,6 +57,28 @@ describe('buildRegistryAssets', () => {
     expect(partial.complete).toBe(false);
     expect(partial.byVault[VAULT_A].symbol).toBe('NEW');
     expect(partial.byVault[VAULT_B]).toBeUndefined();
+  });
+});
+
+describe('mergeRegistryAssets', () => {
+  const vaults = [{ address: VAULT_A }, { address: VAULT_B }];
+  const metadata = {
+    [USDC.toLowerCase()]: { symbol: 'USDC', decimals: 6 },
+    [NEW_TOKEN]: { symbol: 'NEW', decimals: 12 },
+  };
+  const onlyA = buildRegistryAssets(vaults, [USDC, null], metadata);
+  const onlyB = buildRegistryAssets(vaults, [null, NEW_TOKEN], metadata);
+
+  it('keeps an asset a later partial read missed, in registry order', () => {
+    const merged = mergeRegistryAssets(vaults, onlyB, onlyA);
+    expect(merged.assets.map((a) => a.symbol)).toEqual(['USDC', 'NEW']);
+    expect(merged.byVault[VAULT_B].symbol).toBe('NEW');
+    expect(merged.complete).toBe(true);
+  });
+
+  it('stays incomplete while a vault has never been read', () => {
+    expect(mergeRegistryAssets(vaults, null, onlyA).complete).toBe(false);
+    expect(mergeRegistryAssets(vaults, onlyA, onlyA).complete).toBe(false);
   });
 });
 
