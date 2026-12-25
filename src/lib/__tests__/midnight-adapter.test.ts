@@ -14,6 +14,7 @@ import {
   decodeMidnightCapIdData,
   fundedMidnightAdapters,
   midnightAdapterApy,
+  midnightLoanApy,
   midnightLoanValue,
 } from '@/lib/midnight-adapter';
 import { planForceWithdrawV2 } from '@/lib/force-withdraw-v2';
@@ -140,6 +141,19 @@ describe('allocation table', () => {
     expect(loans).toHaveLength(fixtures.positions.length);
     expect(loans[0]!.name).toMatch(/, due [A-Z][a-z]{2} \d+, 20\d\d$/);
     expect(loans[0]!.morphoUrl).toContain('markets.morpho.org');
+  });
+
+  it('shows each loan at its APY, not its simple rate', async () => {
+    vi.useFakeTimers({ now: 1_798_133_480_000, toFake: ['Date'] });
+    const { allocations } = await loadVaultV2Allocations(VAULT, 8453);
+    vi.useRealTimers();
+    const rows = allocations.filter((r) => r.rateType === 'fixed');
+    for (const p of fixtures.positions) {
+      const apr = Number(p.effective_apr);
+      const apy = rows.find((r) => r.marketId === p.market_id)!.apy;
+      expect(apy).toBeCloseTo(midnightLoanApy(apr, Number(p.maturity), 1_798_133_480)!, 12);
+      expect(apy).not.toBe(apr);
+    }
   });
 
   it('keeps the adapter total when a loan has no rate or no date, never its full credit', async () => {

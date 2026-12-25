@@ -531,7 +531,7 @@ Plain web app on Base, like Fintech-vault-project: no Base App / mini-app integr
 `src/lib/constants.ts`:
 
 - `BASE_CHAIN_ID = 8453` — use this constant; never write `8453` inline
-- `MORPHO_CHAIN_SLUG` / `getMorphoChainSlug` — chain slug for app.morpho.org links
+- `MORPHO_CHAIN_SLUG` / `getMorphoChainSlug` — chain slug for Morpho links. `getMorphoMarketUrl` (`morpho-market-url.ts`) sends fixed-rate (Midnight) markets to `https://markets.morpho.org/fixed/{chain}/{marketId}` (app.morpho.org has no page for them) and variable ones to app.morpho.org
 - `BASE_WETH_ADDRESS` — Base canonical WETH
 - Cache TTLs: vault client + Morpho in-memory **60s**; prices 60s server / refetch every 5 min; activity 1m
 - Morpho REST: `MORPHO_REST_URL`, `MORPHO_REST_REVALIDATE_SECONDS`, fetch timeout/retries, preload batch size — all Morpho calls go through `src/lib/morpho-rest.ts`

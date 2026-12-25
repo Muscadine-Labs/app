@@ -15,7 +15,7 @@ import {
   getMorphoMarketUrl,
   type MorphoMarketRateType,
 } from '@/lib/morpho-market-url';
-import { formatMaturityDate, fundedMidnightAdapters, loadMidnightLoans } from '@/lib/midnight-adapter';
+import { formatMaturityDate, fundedMidnightAdapters, loadMidnightLoans, midnightLoanApy } from '@/lib/midnight-adapter';
 import { resolveAssetDecimals } from '@/lib/asset-decimals';
 import { logger } from '@/lib/logger';
 
@@ -123,7 +123,8 @@ async function loadFixedRateRows(
             marketId: loan.marketId,
             name: `${loan.collaterals.length > 1 ? `${collateral} / ${asset.assetSymbol}` : formatMorphoMarketName(collateral, asset.assetSymbol)}, due ${formatMaturityDate(loan.maturity)}`,
             morphoUrl: getMorphoMarketUrl(chainId, loan.marketId, collateral, asset.assetSymbol, 'fixed'),
-            apy: loan.apr,
+            // APY like the variable rows and the headline, not the loan's simple rate.
+            apy: midnightLoanApy(loan.apr, loan.maturity, now),
             // Nothing can be withdrawn before maturity; after it, how much was repaid is unknown.
             liquidityUsd: loan.maturity > now ? 0 : null,
             loanSymbol: asset.assetSymbol,
