@@ -20,6 +20,7 @@ import {
   type RestAllocations,
   type RestVault,
 } from '@/lib/morpho-rest-data';
+import { fundedMidnightAdapters, loadMidnightLoans, midnightAdapterApy } from '@/lib/midnight-adapter';
 import { loadMarketDetails, type MarketDetails } from '@/lib/vault-v2-markets';
 
 type FundedMarkets = {
@@ -46,6 +47,8 @@ async function loadFundedMarkets(
   for (const cap of allRestCaps(allocations)) {
     const kind = cap.adapter_kind ?? '';
     if (cap.adapter_kind && !kind.startsWith('morpho_market_v1')) {
+      // Fixed-rate loans are rated from their own list (`loadFixedRateHoldings`).
+      if (kind.startsWith('midnight')) continue;
       // A child vault or other adapter holding money: its yield is not in the market reads.
       const held = toBigInt(cap.real_assets) > BigInt(0) ? toBigInt(cap.real_assets) : toBigInt(cap.allocated_assets);
       if (held > BigInt(0)) hasUnratedAdapter = true;
@@ -105,15 +108,44 @@ function forceDeallocatableLiquidity(vault: RestVault, funded: FundedMarkets): b
   }, ZERO);
 }
 
+/** Money in one Midnight (fixed-rate) adapter and what it earns now (`apy` null = unknown). */
+type FixedRateHolding = { value: bigint; apy: number | null };
+
+async function loadFixedRateHoldings(chainId: number, allocations: RestAllocations): Promise<FixedRateHolding[]> {
+  return Promise.all(
+    fundedMidnightAdapters(allocations).map(async ({ address, value }) => {
+      const now = Math.floor(Date.now() / 1000);
+      try {
+        return { value, apy: midnightAdapterApy(await loadMidnightLoans(chainId, address, now), now) };
+      } catch (error) {
+        logger.warn('Fixed-rate loans unavailable; the vault APY falls back to the Morpho average', {
+          adapter: address,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return { value, apy: null };
+      }
+    })
+  );
+}
+
 /**
  * Instant gross APY, the way Morpho's `netApy` was built: each funded market's current supply
- * APY weighted by the vault's supply there, over total assets (idle earns nothing). `null` when
- * a market's instant APY, a funded adapter's yield or the totals are unknown, so the route uses
- * Morpho's vault average instead of mixing in a lookback figure or a 0%.
+ * APY and each Midnight adapter's fixed rate, weighted by the vault's money there, over total
+ * assets (idle earns nothing). `null` when a market's instant APY, a funded adapter's yield or
+ * the totals are unknown, so the route uses Morpho's vault average instead of mixing in a
+ * lookback figure or a 0%.
  */
-function instantGrossApy(funded: FundedMarkets, totalAssets: bigint): number | null {
+function instantGrossApy(
+  funded: FundedMarkets,
+  fixedRate: readonly FixedRateHolding[],
+  totalAssets: bigint
+): number | null {
   if (funded.hasUnratedAdapter || totalAssets <= ZERO) return null;
   let weighted = 0;
+  for (const { value, apy } of fixedRate) {
+    if (apy === null) return null;
+    weighted += Number(value) * apy;
+  }
   for (const m of funded.markets) {
     if (m.supplyApy === null || m.supplyApySource !== 'instant') return null;
     weighted += Number(funded.supplied.get(m.marketId) ?? ZERO) * m.supplyApy;
@@ -190,7 +222,10 @@ export async function GET(
     const totalSupplyRaw = toBigInt(state.total_supply);
     const instantLiquidityRaw = toBigInt(state.withdrawable_assets);
     const idleLiquidityRaw = toBigInt(state.idle_assets);
-    const funded = await loadFundedMarkets(chainId, address, allocations, vault.liquidity_adapter);
+    const [funded, fixedRate] = await Promise.all([
+      loadFundedMarkets(chainId, address, allocations, vault.liquidity_adapter),
+      loadFixedRateHoldings(chainId, allocations),
+    ]);
     // Unknown market states are not 0 liquidity: fail, so the client keeps its last data.
     if (!funded) {
       return NextResponse.json(
@@ -209,7 +244,7 @@ export async function GET(
     const managementFee = managementFeePerYear(vault.management_fee_wad);
     // REST has no instant vault APY: compute it from the markets (fees after), else Morpho's
     // 6h average (already net).
-    const gross = instantGrossApy(funded, totalAssetsRaw);
+    const gross = instantGrossApy(funded, fixedRate, totalAssetsRaw);
     // A failed average read fails the route (503 below; the client keeps its last data) instead
     // of reporting a made-up 0% APY. Only an average Morpho genuinely does not have (a vault
     // with no history yet) shows as 0.

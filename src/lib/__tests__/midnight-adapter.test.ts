@@ -13,6 +13,7 @@ import { adapterTypeName } from '@/lib/morpho-rest-data';
 import {
   decodeMidnightCapIdData,
   fundedMidnightAdapters,
+  midnightAdapterApy,
   midnightLoanValue,
 } from '@/lib/midnight-adapter';
 import { planForceWithdrawV2 } from '@/lib/force-withdraw-v2';
@@ -186,4 +187,25 @@ it('force withdraw never counts Midnight loans as cash', async () => {
     planForceWithdrawV2(client as unknown as PublicClient, VAULT, BigInt(100), ADAPTER as Address)
   ).rejects.toMatchObject({ name: expect.stringMatching(/Withdraw|Liquidity|Shortfall/) });
   expect(reads).not.toContain('marketIds');
+});
+
+describe('midnightAdapterApy', () => {
+  const YEAR = 31_536_000;
+  const loan = (value: bigint | null, apr: number | null, maturity: number) => ({ value: value, apr, maturity });
+
+  it('is how fast the value grows now, weighted by value', () => {
+    // Two values of one loan a day apart give the same yearly rate.
+    const credit = BigInt(10) ** BigInt(18);
+    const [a, b] = [0, 86_400].map((t) => Number(midnightLoanValue(credit, 0.05, YEAR / 2, t)));
+    const measured = Math.expm1((Math.log(b! / a!) * YEAR) / 86_400);
+    expect(midnightAdapterApy([loan(BigInt(1), 0.05, YEAR / 2)], 43_200)).toBeCloseTo(measured, 6);
+    // A matured loan earns nothing but still weighs in.
+    expect(midnightAdapterApy([loan(BigInt(1), 0.05, YEAR), loan(BigInt(3), 0.05, 0)], 10)).toBeCloseTo(Math.expm1(0.05 / 1.05) / 4, 5);
+  });
+
+  it('is unknown, never 0, without loans or with an unknown rate', () => {
+    expect(midnightAdapterApy([], 0)).toBeNull();
+    expect(midnightAdapterApy([loan(BigInt(1), null, YEAR)], 0)).toBeNull();
+    expect(midnightAdapterApy([loan(null, 0.05, YEAR)], 0)).toBeNull();
+  });
 });

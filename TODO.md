@@ -1,8 +1,7 @@
 **To Work on Today:**
-- **Midnight adapter** goes live on USDC Prime, USDC Frontier and WETH Prime from Dec 25, 2026. Loans, caps and pending changes show; next: include the fixed rate in the headline APY (falls back to Morpho's 6h average once funded). Plan: `docs/midnight-adapter.md` in the curator repo.
+- **Midnight adapter** goes live on USDC Prime, USDC Frontier and WETH Prime from Dec 25, 2026. Loans, caps and pending changes show, and the headline APY includes the fixed rate. Plan: `docs/midnight-adapter.md` in the curator repo.
 - **Merge the Morpho REST migration before Jan 31, 2027** (Morpho shuts GraphQL down then; production still reads it until this merges). Done on its branch; trade-offs and dropped features: `docs/morpho-rest-migration.md`.
 - See if we can optimize the repo, such as rpc / api calls
-- Fix when a wallet is not on the sendassets gate, to have a pop up saying this wallet connect deposit into x vaults, you may continue to view positions, withdraw or to view vaults. Than on the vault pages dont have the deposit model, just withdraw. 
 
 **Future (optional):**
 - Morpho REST `inception` history turns monthly for older vaults (2024 vaults are monthly; ours are daily as of 2026-12-09). When our vaults' `inception` points stop being daily, move the 1y chart to `one_year` (weekly) — `POSITION_LOOKBACK` in `api-utils.ts`; see `docs/morpho-rest-migration.md` §1.

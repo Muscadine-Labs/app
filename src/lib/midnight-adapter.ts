@@ -112,6 +112,34 @@ export type MidnightLoan = {
   collaterals: Array<{ symbol: string | null; lltv: string | null }>;
 };
 
+/**
+ * What a loan earns now, as a yearly compounded rate like the variable markets' APY. Its value is
+ * `credit / (1 + rate × time left)`, so it grows at `rate / (1 + rate × time left)`. 0 once matured;
+ * null when the rate is unknown.
+ */
+export function midnightLoanApy(apr: number | null, maturity: number, nowSeconds: number): number | null {
+  const left = maturity - nowSeconds;
+  if (left <= 0) return 0;
+  if (apr === null || !Number.isFinite(apr) || apr < 0) return null;
+  return Math.expm1(apr / (1 + (apr * left) / SECONDS_PER_YEAR));
+}
+
+/** Value-weighted APY of an adapter's loans; null when it has none or one is unknown. */
+export function midnightAdapterApy(
+  loans: ReadonlyArray<{ value: bigint | null; apr: number | null; maturity: number }>,
+  nowSeconds: number
+): number | null {
+  let weighted = 0;
+  let total = 0;
+  for (const loan of loans) {
+    const apy = midnightLoanApy(loan.apr, loan.maturity, nowSeconds);
+    if (apy === null || loan.value === null) return null;
+    weighted += Number(loan.value) * apy;
+    total += Number(loan.value);
+  }
+  return total > 0 ? weighted / total : null;
+}
+
 /** Midnight adapters holding money, with their live value (raw vault-asset units). */
 export function fundedMidnightAdapters(allocations: RestAllocations): Array<{ address: string; value: bigint }> {
   return (allocations.allocations ?? []).flatMap((a) => {

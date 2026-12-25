@@ -80,7 +80,7 @@ function StatsRow({
 
 export function VaultTransactPanel({
   vaultData,
-  initialTab,
+  initialTab: requestedTab,
   onTabChange,
   positionDecimals,
   currentAssetsRaw,
@@ -92,6 +92,8 @@ export function VaultTransactPanel({
   depositGateBlocked: gateBlocked,
 }: VaultTransactPanelProps) {
   const { priceForVault } = usePrices();
+  // A wallet the vault's gate refuses only gets the withdraw form.
+  const initialTab: VaultTransactionTab = gateBlocked ? 'withdraw' : requestedTab;
   const [rewardsModeOverride, setRewardsModeOverride] = useState<RewardsMode | null>(
     null
   );
@@ -221,9 +223,7 @@ export function VaultTransactPanel({
   const ctaLabel = reviewOpen
     ? actionLabel
     : depositsDisabled && isDepositTab
-      ? gateBlocked && !vaultClosed
-        ? 'Not whitelisted to deposit'
-        : 'Deposits are disabled'
+      ? 'Deposits are disabled'
       : tx.depositCapFull
         ? 'Deposit cap reached'
         : tx.isCheckingDepositCap
@@ -247,13 +247,15 @@ export function VaultTransactPanel({
   return (
     <div className="w-full flex flex-col gap-3">
       <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => handleTabClick('deposit')}
-              className={tabClass(tx.effectiveActiveTab === 'deposit')}
-            >
-              Deposit
-            </button>
+            {!gateBlocked && (
+              <button
+                type="button"
+                onClick={() => handleTabClick('deposit')}
+                className={tabClass(tx.effectiveActiveTab === 'deposit')}
+              >
+                Deposit
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleTabClick('withdraw')}
@@ -313,8 +315,8 @@ export function VaultTransactPanel({
                 Amount exceeds available balance.
               </p>
             )}
-            {gateBlocked && !vaultClosed && isConnected && isDepositTab && (
-              <p className="mt-2 text-xs text-[var(--warning)]">
+            {gateBlocked && !vaultClosed && isConnected && !reviewOpen && (
+              <p className="mt-2 text-xs text-[var(--foreground-muted)]">
                 {GATE_MESSAGE_BEFORE_EMAIL}
                 <a
                   href={`mailto:${ACCESS_REQUEST_EMAIL}`}
