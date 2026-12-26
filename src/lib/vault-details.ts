@@ -131,3 +131,9 @@ export function formatTimeUntil(validAt: number, nowSeconds: number): string {
   if (remaining >= 3_600) return `Takes effect in ${plural(Math.round(remaining / 3_600), 'hour')}`;
   return `Takes effect in ${plural(Math.max(1, Math.ceil(remaining / 60)), 'minute')}`;
 }
+
+/** Adapter type name (`adapterTypeName`) → label. */
+export const ADAPTER_LABELS: Record<string, string> = {
+  MorphoMarketV1Adapter: 'Morpho Blue adapter',
+  MidnightAdapter: 'Midnight fixed-rate adapter',
+};

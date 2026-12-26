@@ -1,6 +1,5 @@
 import type { Transaction } from '@/types/api';
 import { morphoAmountToRaw, rawAmountToDecimal } from '@/lib/asset-decimals';
-import { chartTokenAmountToRaw } from '@/lib/formatter';
 
 export type ActivityFlowEvent = {
   timestamp: number;
@@ -103,88 +102,33 @@ export const EARNINGS_PERIOD_SECONDS = {
   year: 365 * 24 * 60 * 60,
 } as const;
 
-export type EarningsPeriodId = keyof typeof EARNINGS_PERIOD_SECONDS;
+export type EarningsPeriodId = keyof typeof EARNINGS_PERIOD_SECONDS | 'all';
 
-export type PositionHistoryPoint = {
-  timestamp: number;
-  assets: number;
-  assetsRaw?: string;
-};
+/** Earnings per period in raw asset units; `null` = Morpho has no figure for it (not 0). */
+export type PeriodEarnings = Record<EarningsPeriodId, string | null>;
 
-export function firstPositivePositionTimestamp(
-  history: ReadonlyArray<PositionHistoryPoint>
-): number | null {
-  let first: number | null = null;
-  for (const point of history) {
-    const hasAssets =
-      point.assets > 0 ||
-      (point.assetsRaw !== undefined && point.assetsRaw !== '0');
-    if (hasAssets && (first === null || point.timestamp < first)) {
-      first = point.timestamp;
-    }
-  }
-  return first;
-}
-
-export function assetsRawAtOrBefore(
-  history: ReadonlyArray<PositionHistoryPoint>,
-  timestamp: number,
-  decimals: number
-): bigint {
-  const sorted = [...history].sort((a, b) => a.timestamp - b.timestamp);
-  let lastAssets = 0;
-  let lastRaw: bigint | null = null;
-  for (const point of sorted) {
-    if (point.timestamp <= timestamp) {
-      lastAssets = point.assets;
-      if (point.assetsRaw !== undefined) {
-        try {
-          lastRaw = BigInt(point.assetsRaw);
-        } catch {
-          lastRaw = null;
-        }
-      } else {
-        lastRaw = null;
-      }
-    } else {
-      break;
-    }
-  }
-  if (lastRaw !== null) return lastRaw;
-  return chartTokenAmountToRaw(lastAssets, decimals);
-}
+const DAY_SECONDS = 24 * 60 * 60;
 
 /**
- * Interest accrued during a window. Hidden only when this wallet has never
- * had a position. If the first deposit is inside the window, earned is from
- * that deposit through now (so Past year still shows for newer positions).
+ * The `as_of_date` a period starts at. Morpho cuts off at 00:00 UTC, so this is the midnight
+ * nearest to exactly one period ago (at most 12 hours off).
  */
-export function periodInterestRaw(options: {
-  nowTs: number;
-  periodSeconds: number;
-  firstPositionTs: number | null;
-  startPositionRaw: bigint;
-  currentPositionRaw: bigint;
-  events: ReadonlyArray<ActivityFlowEvent>;
-}): { hidden: boolean; earnedRaw: bigint } {
-  if (options.firstPositionTs === null) {
-    return { hidden: true, earnedRaw: BigInt(0) };
-  }
+export function earningsStartDate(nowTs: number, periodSeconds: number): string {
+  const midnight = Math.round((nowTs - periodSeconds) / DAY_SECONDS) * DAY_SECONDS;
+  return new Date(midnight * 1000).toISOString().slice(0, 10);
+}
 
-  // Interest in the window = value now − value at the window start − money moved in or out
-  // during it. Cumulative principal is not used: it floors at zero, so a wallet that once
-  // withdrew more than it deposited (interest taken out, then a smaller re-deposit) would
-  // count all earlier interest in the current window.
-  const startTs = options.nowTs - options.periodSeconds;
-  let flowsInWindow = BigInt(0);
-  for (const event of options.events) {
-    if (event.timestamp > startTs && event.timestamp <= options.nowTs) {
-      flowsInWindow += event.deltaRaw;
-    }
+/** Lifetime earnings now minus lifetime earnings at the period start. */
+export function periodEarningsRaw(
+  nowRaw: string | null | undefined,
+  startRaw: string | null | undefined
+): string | null {
+  if (nowRaw == null || startRaw == null) return null;
+  try {
+    return (BigInt(nowRaw) - BigInt(startRaw)).toString();
+  } catch {
+    return null;
   }
-  const delta = options.currentPositionRaw - options.startPositionRaw - flowsInWindow;
-  const earned = delta > BigInt(0) ? delta : BigInt(0);
-  return { hidden: false, earnedRaw: earned };
 }
 
 export type EarningsDisplayRow = {
@@ -193,10 +137,14 @@ export type EarningsDisplayRow = {
   usd: number;
 };
 
+/** A past row; `raw` is `null` when the amount is unknown (shown as a dash). */
+export type PastEarningsRow = { label: string; raw: bigint | null; usd: number };
+
 const PAST_PERIODS: Array<{ id: EarningsPeriodId; label: string }> = [
   { id: 'week', label: 'Past week' },
   { id: 'month', label: 'Past month' },
   { id: 'year', label: 'Past year' },
+  { id: 'all', label: 'All time' },
 ];
 
 const PROJECTED_PERIODS: Array<{ days: number; label: string }> = [
@@ -205,36 +153,25 @@ const PROJECTED_PERIODS: Array<{ days: number; label: string }> = [
   { days: 365, label: 'Projected yearly earnings' },
 ];
 
+/** Display rows from Morpho's figures. A loss is floored at 0, like the Earned Interest total. */
 export function buildPastEarningsRows(options: {
-  nowTs: number;
+  earnings: PeriodEarnings;
   decimals: number;
   assetPriceUsd: number;
-  currentAssetsRaw: bigint;
-  history: ReadonlyArray<PositionHistoryPoint>;
-  events: ReadonlyArray<ActivityFlowEvent> | null;
-}): EarningsDisplayRow[] {
-  const { nowTs, decimals, assetPriceUsd, currentAssetsRaw, history, events } = options;
-  if (nowTs <= 0 || !events || events.length === 0) return [];
-  const firstFromHistory = firstPositivePositionTimestamp(history);
-  const firstFromEvents = events[0]?.timestamp ?? null;
-  const firstPositionTs =
-    firstFromHistory ?? (firstFromEvents && firstFromEvents > 0 ? firstFromEvents : null);
-
-  return PAST_PERIODS.flatMap((row) => {
-    const periodSeconds = EARNINGS_PERIOD_SECONDS[row.id];
-    const startTs = nowTs - periodSeconds;
-    const result = periodInterestRaw({
-      nowTs,
-      periodSeconds,
-      firstPositionTs,
-      startPositionRaw: assetsRawAtOrBefore(history, startTs, decimals),
-      currentPositionRaw: currentAssetsRaw,
-      events,
-    });
-    if (result.hidden) return [];
-    const earnedDecimal = rawAmountToDecimal(result.earnedRaw, decimals);
-    return [{ label: row.label, raw: result.earnedRaw, usd: earnedDecimal * assetPriceUsd }];
+}): PastEarningsRow[] {
+  const { earnings, decimals, assetPriceUsd } = options;
+  return PAST_PERIODS.map(({ id, label }) => {
+    const value = earnings[id];
+    if (value === null) return { label, raw: null, usd: 0 };
+    const signed = BigInt(value);
+    const raw = signed > BigInt(0) ? signed : BigInt(0);
+    return { label, raw, usd: rawAmountToDecimal(raw, decimals) * assetPriceUsd };
   });
+}
+
+/** True only when every period is known to be 0. An unknown period stays visible as a dash. */
+export function hasNoEarnings(earnings: PeriodEarnings): boolean {
+  return PAST_PERIODS.every(({ id }) => earnings[id] === '0');
 }
 
 export function buildProjectedEarningsRows(options: {

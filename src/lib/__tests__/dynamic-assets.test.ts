@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildRegistryAssets, fallbackRegistryAssets, withFallbackAssets } from '@/lib/registry-assets';
+import { buildRegistryAssets, mergeRegistryAssets } from '@/lib/registry-assets';
 import { mapMorphoAssetPrices, parsePriceAddresses, MAX_PRICE_ADDRESSES } from '@/lib/token-prices';
 import {
   registerTokenLogo,
@@ -50,35 +50,35 @@ describe('buildRegistryAssets', () => {
     expect(result.byVault[VAULT_B].symbol).toBe('USDC');
   });
 
-  it('fills vaults a partial read missed from the fallback, keeping what it read', () => {
+  it('marks a read that missed a vault as incomplete, with no stand-in token', () => {
     const partial = buildRegistryAssets([{ address: VAULT_A }, { address: VAULT_B }], [NEW_TOKEN, null], {
       [NEW_TOKEN]: { symbol: 'NEW', decimals: 12 },
     });
-    const merged = withFallbackAssets(
-      partial,
-      fallbackRegistryAssets([
-        { address: VAULT_A, symbol: 'USDC' },
-        { address: VAULT_B, symbol: 'USDC' },
-      ])
-    );
-    expect(merged.byVault[VAULT_A].symbol).toBe('NEW');
-    expect(merged.byVault[VAULT_B].address).toBe(USDC);
-    expect(merged.assets.map((a) => a.symbol)).toEqual(['NEW', 'USDC', 'WETH']);
-    const complete = buildRegistryAssets([{ address: VAULT_A }], [USDC], {
-      [USDC.toLowerCase()]: { symbol: 'USDC', decimals: 6 },
-    });
-    expect(withFallbackAssets(complete)).toBe(complete);
+    expect(partial.complete).toBe(false);
+    expect(partial.byVault[VAULT_A].symbol).toBe('NEW');
+    expect(partial.byVault[VAULT_B]).toBeUndefined();
+  });
+});
+
+describe('mergeRegistryAssets', () => {
+  const vaults = [{ address: VAULT_A }, { address: VAULT_B }];
+  const metadata = {
+    [USDC.toLowerCase()]: { symbol: 'USDC', decimals: 6 },
+    [NEW_TOKEN]: { symbol: 'NEW', decimals: 12 },
+  };
+  const onlyA = buildRegistryAssets(vaults, [USDC, null], metadata);
+  const onlyB = buildRegistryAssets(vaults, [null, NEW_TOKEN], metadata);
+
+  it('keeps an asset a later partial read missed, in registry order', () => {
+    const merged = mergeRegistryAssets(vaults, onlyB, onlyA);
+    expect(merged.assets.map((a) => a.symbol)).toEqual(['USDC', 'NEW']);
+    expect(merged.byVault[VAULT_B].symbol).toBe('NEW');
+    expect(merged.complete).toBe(true);
   });
 
-  it('falls back to known Base tokens by registry label, always keeping WETH for ETH', () => {
-    const fallback = fallbackRegistryAssets([
-      { address: VAULT_A, symbol: 'usdc' },
-      { address: VAULT_B, symbol: 'NEW' },
-    ]);
-    expect(fallback.complete).toBe(false);
-    expect(fallback.byVault[VAULT_A].address).toBe(USDC);
-    expect(fallback.byVault[VAULT_B]).toBeUndefined();
-    expect(fallback.assets.map((a) => a.symbol)).toEqual(['USDC', 'WETH']);
+  it('stays incomplete while a vault has never been read', () => {
+    expect(mergeRegistryAssets(vaults, null, onlyA).complete).toBe(false);
+    expect(mergeRegistryAssets(vaults, onlyA, onlyA).complete).toBe(false);
   });
 });
 

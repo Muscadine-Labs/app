@@ -13,7 +13,7 @@ import {
 import { BASE_CHAIN_ID, POST_TX_BALANCE_REFRESH_DELAY_MS } from '@/lib/constants';
 import { ERC20_BALANCE_ABI } from '@/lib/abis';
 import { usePrices } from '@/contexts/PriceContext';
-import { fallbackRegistryAssets, readRegistryAssets, withFallbackAssets } from '@/lib/registry-assets';
+import { readRegistryAssets } from '@/lib/registry-assets';
 import { findVaultByAddress } from '@/lib/vault-utils';
 import { getRegistryVaultList, type VaultStrategy } from '@/lib/vaults';
 import { readRegistryVaultBalances, type OnChainVaultBalance } from '@/lib/onchain-positions';
@@ -179,6 +179,16 @@ interface TokenRead {
   ok: boolean;
   /** Lowercase addresses whose balance read failed; null when the whole read failed. */
   failed: string[] | null;
+  /**
+   * The registry asset list itself was incomplete (some vault's `asset()` read failed), but the
+   * balances in `tokens` were read. They update; every other token keeps its last value.
+   */
+  partial?: boolean;
+  /**
+   * With `partial`: lowercase addresses whose balance was read, zero balances included (those are
+   * not in `tokens`), so a token now at 0 drops instead of keeping its old balance.
+   */
+  read?: string[];
 }
 
 /**
@@ -191,6 +201,14 @@ export function mergeTokenRead(
   read: TokenRead
 ): { address: string | null; tokens: TokenBalance[] } {
   if (prev.address !== owner) return { address: owner, tokens: read.tokens };
+  if (read.failed === null && read.partial) {
+    const readSet = new Set([
+      ...(read.read ?? []),
+      ...read.tokens.map((t) => t.address.toLowerCase()),
+    ]);
+    const kept = prev.tokens.filter((t) => !readSet.has(t.address.toLowerCase()));
+    return { address: owner, tokens: [...read.tokens, ...kept] };
+  }
   if (read.failed === null) return prev;
   if (read.failed.length === 0) return { address: owner, tokens: read.tokens };
   const failed = new Set(read.failed);
@@ -256,11 +274,15 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     if (!walletAddress) return { tokens: [], ok: true, failed: [] };
     if (!publicClient) return { tokens: [], ok: false, failed: null };
     try {
-      // A failed asset read falls back to the known Base tokens rather than an empty wallet.
-      const { assets } = await readRegistryAssets(publicClient)
-        .then((read) => withFallbackAssets(read))
-        .catch(() => fallbackRegistryAssets());
-      if (assets.length === 0) return { tokens: [], ok: true, failed: [] };
+      // Only the assets the vaults report. A failed read throws (caught below: the last token
+      // list is kept); a partial read reads what it has and keeps the rest from before.
+      const { assets, complete } = await readRegistryAssets(publicClient);
+      // An incomplete, empty list read nothing: keep every balance from before.
+      if (assets.length === 0) {
+        return complete
+          ? { tokens: [], ok: true, failed: [] }
+          : { tokens: [], ok: false, failed: null, partial: true, read: [] };
+      }
       const wallet = getAddress(walletAddress);
       const results = await publicClient.multicall({
         allowFailure: true,
@@ -281,6 +303,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       const failed = assets
         .filter((_, i) => results[i].status !== 'success')
         .map((asset) => asset.address.toLowerCase());
+      // Registry incomplete: what was read updates; unread and missing tokens keep their values.
+      if (!complete) {
+        const read = assets
+          .filter((_, i) => results[i].status === 'success')
+          .map((asset) => asset.address.toLowerCase());
+        return { tokens, ok: false, failed: null, partial: true, read };
+      }
       return { tokens, ok: failed.length === 0, failed };
     } catch {
       return { tokens: [], ok: false, failed: null };

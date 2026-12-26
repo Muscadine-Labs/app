@@ -30,6 +30,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { ERC20_BALANCE_ABI, ERC4626_ABI } from '@/lib/abis';
 import { useUnixTimestamp } from '@/hooks/useClientOnly';
 import { useVaultEarnedInterest } from '@/hooks/useVaultEarnedInterest';
+import { useVaultPeriodEarnings } from '@/hooks/useVaultPeriodEarnings';
 import { useLockPageScroll } from '@/hooks/useLockPageScroll';
 import { VaultChartWithAction } from './VaultChartWithAction';
 import { VaultEarningsBreakdown } from './VaultEarningsBreakdown';
@@ -154,8 +155,6 @@ export default function VaultPosition({
   const [userPositionHistory, setUserPositionHistory] = useState<PositionHistoryPoint[]>([]);
   const [hourly30dPositionHistory, setHourly30dPositionHistory] = useState<PositionHistoryPoint[]>([]);
   const [activityFlowEvents, setActivityFlowEvents] = useState<ActivityFlowEvent[] | null>(null);
-  const [activityLoading, setActivityLoading] = useState(false);
-  const [activityError, setActivityError] = useState(false);
 
   const { data: sharesRaw, isError: sharesReadFailed } = useReadContract({
     address: address ? vaultData.address as `0x${string}` : undefined,
@@ -187,6 +186,11 @@ export default function VaultPosition({
     isConnected && balanceReadSettled ? vaultData.address : undefined,
     vaultData.symbol,
     currentAssetsRaw
+  );
+  const periodEarnings = useVaultPeriodEarnings(
+    vaultData.address,
+    sharesRaw?.toString(),
+    isConnected && balanceReadSettled
   );
   const earnedInterest = useMemo(
     () =>
@@ -355,12 +359,8 @@ export default function VaultPosition({
     const fetchActivity = async () => {
       if (!address) {
         setActivityFlowEvents([]);
-        setActivityLoading(false);
-        setActivityError(false);
         return;
       }
-      setActivityLoading(true);
-      setActivityError(false);
 
       try {
         const flow = await fetchActivityFlows(
@@ -372,21 +372,15 @@ export default function VaultPosition({
         if (abortController.signal.aborted) return;
         if (flow == null) {
           setActivityFlowEvents(null);
-          setActivityError(true);
-          setActivityLoading(false);
           return;
         }
         const events = buildActivityFlowEvents(flow.deposits, flow.withdrawals);
         if (abortController.signal.aborted) return;
         setActivityFlowEvents(events);
-        setActivityError(false);
-        setActivityLoading(false);
       } catch (error) {
         if (abortController.signal.aborted) return;
         if (error instanceof Error && error.name === 'AbortError') return;
         setActivityFlowEvents(null);
-        setActivityError(true);
-        setActivityLoading(false);
       }
     };
 
@@ -456,7 +450,7 @@ export default function VaultPosition({
     return frames;
   }, [fullUserDepositHistory, hourly30dPositionHistory, chartEndTimestamp, mapPositionHistoryToChartData]);
 
-  // Use GraphQL position history data directly - no calculation needed
+  // Use the position history data directly - no calculation needed
   // This is used for displaying the chart, and switches between hourly/daily based on selectedTimeFrame
   // Reuses fullUserDepositHistory when not using hourly data to avoid redundant mapping
   const userDepositHistory = useMemo(() => {
@@ -710,14 +704,10 @@ export default function VaultPosition({
           currentAssetsRaw={
             address && pageAssets === undefined ? null : pageAssets ?? BigInt(0)
           }
-          history={userPositionHistory}
-          events={activityFlowEvents}
-          nowTs={now}
+          pastEarnings={periodEarnings.data ?? null}
+          pastEarningsLoading={periodEarnings.isPending && !periodEarnings.isError}
           assetPriceUsd={getAssetPrice}
           isConnected={isConnected}
-          earningsLoading={earnedInterest.isLoading}
-          activityLoading={activityLoading}
-          activityError={activityError}
           canDeposit={canDeposit}
           depositGateBlocked={depositGateBlocked}
         />

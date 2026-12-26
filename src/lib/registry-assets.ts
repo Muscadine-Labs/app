@@ -1,5 +1,4 @@
 import { getAddress, hexToString, parseAbi, type Address, type PublicClient } from 'viem';
-import { BASE_WETH_ADDRESS } from '@/lib/constants';
 import { getRegistryVaultList, type VaultDefinition } from '@/lib/vaults';
 import { registerTokenMetadata } from '@/lib/token-metadata';
 import { logger } from '@/lib/logger';
@@ -27,16 +26,6 @@ const ERC20_META_ABI = parseAbi([
 ]);
 /** Older tokens (e.g. MKR-style) return `symbol()` as bytes32. */
 const ERC20_SYMBOL_BYTES32_ABI = parseAbi(['function symbol() view returns (bytes32)']);
-
-/**
- * Well-known Base tokens, used only when the on-chain asset read fails so the app still prices
- * and reads balances for the common vault assets (the behaviour before tokens were dynamic).
- */
-const KNOWN_BASE_TOKENS: readonly RegistryAsset[] = [
-  { address: getAddress('0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'), symbol: 'USDC', decimals: 6 },
-  { address: getAddress('0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf'), symbol: 'cbBTC', decimals: 8 },
-  { address: getAddress(BASE_WETH_ADDRESS), symbol: 'WETH', decimals: 18 },
-];
 
 /** Pure: combine the vault list, each vault's `asset()` and each asset's metadata. */
 export function buildRegistryAssets(
@@ -66,41 +55,23 @@ export function buildRegistryAssets(
 }
 
 /**
- * Pure: the registry vaults whose `symbol` label names a well-known Base token, mapped to it.
- * Used while (or when) the on-chain read fails.
+ * Pure: a new read on top of what earlier reads learned. `asset()` never changes, so a vault this
+ * read missed keeps its asset, and the list is complete once every vault has been read at least once.
  */
-export function fallbackRegistryAssets(
-  vaults: readonly Pick<VaultDefinition, 'address' | 'symbol'>[] = getRegistryVaultList()
+export function mergeRegistryAssets(
+  vaults: readonly Pick<VaultDefinition, 'address'>[],
+  previous: RegistryAssets | null,
+  next: RegistryAssets
 ): RegistryAssets {
-  const byVault: Record<string, RegistryAsset> = {};
-  const used = new Set<string>();
+  const byVault = { ...previous?.byVault, ...next.byVault };
+  const assets = new Map<string, RegistryAsset>();
+  let complete = true;
   for (const vault of vaults) {
-    const known = KNOWN_BASE_TOKENS.find((t) => t.symbol.toUpperCase() === vault.symbol.toUpperCase());
-    if (!known) continue;
-    byVault[vault.address.toLowerCase()] = known;
-    used.add(known.address.toLowerCase());
+    const asset = byVault[vault.address.toLowerCase()];
+    if (!asset) complete = false;
+    else if (!assets.has(asset.address.toLowerCase())) assets.set(asset.address.toLowerCase(), asset);
   }
-  // WETH stays in the list: native ETH is priced with it.
-  const assets = KNOWN_BASE_TOKENS.filter(
-    (t) => used.has(t.address.toLowerCase()) || t.symbol === 'WETH'
-  );
-  return { byVault, assets, complete: false };
-}
-
-/**
- * A read that missed some vaults keeps what it got and fills the rest from the known Base
- * tokens, so a vault never drops out of balances or prices because one call failed.
- */
-export function withFallbackAssets(
-  read: RegistryAssets | null | undefined,
-  fallback: RegistryAssets = fallbackRegistryAssets()
-): RegistryAssets {
-  if (!read) return fallback;
-  if (read.complete) return read;
-  const byVault = { ...fallback.byVault, ...read.byVault };
-  const seen = new Set(read.assets.map((a) => a.address.toLowerCase()));
-  const assets = [...read.assets, ...fallback.assets.filter((a) => !seen.has(a.address.toLowerCase()))];
-  return { byVault, assets, complete: false };
+  return { byVault, assets: [...assets.values()], complete };
 }
 
 function decodeSymbol(result: { status: string; result?: unknown } | undefined): string | null {
@@ -190,6 +161,8 @@ async function loadRegistryAssets(client: PublicClient): Promise<RegistryAssets>
 }
 
 let pending: Promise<RegistryAssets> | null = null;
+/** Every asset learned so far, so a partial retry never drops one. */
+let learned: RegistryAssets | null = null;
 
 /**
  * Every registry vault's asset. A complete read is kept for the page's life (`asset()` never
@@ -197,7 +170,10 @@ let pending: Promise<RegistryAssets> | null = null;
  */
 export function readRegistryAssets(client: PublicClient): Promise<RegistryAssets> {
   if (!pending) {
-    const attempt = loadRegistryAssets(client);
+    const attempt = loadRegistryAssets(client).then((result) => {
+      learned = mergeRegistryAssets(getRegistryVaultList(), learned, result);
+      return learned;
+    });
     pending = attempt;
     attempt.then(
       (result) => {
@@ -214,4 +190,5 @@ export function readRegistryAssets(client: PublicClient): Promise<RegistryAssets
 /** Test helper. */
 export function resetRegistryAssetsForTests(): void {
   pending = null;
+  learned = null;
 }
