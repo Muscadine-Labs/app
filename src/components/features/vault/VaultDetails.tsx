@@ -8,7 +8,7 @@ import CopiableAddress from '@/components/common/CopiableAddress';
 import { formatDashboardTokenAmount, formatPercentage } from '@/lib/formatter';
 import { getMorphoVaultUrl } from '@/lib/liquidity-utils';
 import { MORPHO_REST_REVALIDATE_SECONDS } from '@/lib/constants';
-import { groupTimelocks, maxRateToAnnualPercent } from '@/lib/vault-details';
+import { ADAPTER_LABELS, groupTimelocks, maxRateToAnnualPercent } from '@/lib/vault-details';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useVaultDepositGates } from '@/hooks/useVaultDepositGates';
 import { zeroAddress } from 'viem';
@@ -168,7 +168,9 @@ function formatCapUsed(row: VaultCapRow): string {
 const CAP_SECTIONS: { kind: VaultCapRow['kind']; title: string }[] = [
   { kind: 'market', title: 'Markets' },
   { kind: 'collateral', title: 'Tokens' },
+  { kind: 'maturity', title: 'Fixed-rate loan length' },
   { kind: 'adapter', title: 'Adapters' },
+  { kind: 'other', title: 'Other' },
 ];
 
 function formatCapMarketRate(row: VaultCapRow): string | null {
@@ -354,10 +356,6 @@ function CapsTable({ vaultData, enabled }: { vaultData: MorphoVaultData; enabled
   );
 }
 
-const LIQUIDITY_ADAPTER_LABELS: Record<string, string> = {
-  MorphoMarketV1Adapter: 'Morpho Blue adapter',
-};
-
 export default function VaultDetails({ vaultData }: { vaultData: MorphoVaultData }) {
   const [capsOpened, setCapsOpened] = useState(false);
   const allocators = vaultData.allocators ?? [];
@@ -368,7 +366,7 @@ export default function VaultDetails({ vaultData }: { vaultData: MorphoVaultData
   const { sendAssetsGates, sendAssetsGatesPending } = useVaultDepositGates();
   const sendAssetsGate = sendAssetsGates?.[vaultData.address.toLowerCase()];
   const liquidityAdapterLabel = vaultData.liquidityAdapterType
-    ? LIQUIDITY_ADAPTER_LABELS[vaultData.liquidityAdapterType]
+    ? ADAPTER_LABELS[vaultData.liquidityAdapterType]
     : undefined;
 
   const roleCount = [

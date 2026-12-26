@@ -41,6 +41,8 @@ export type RestVaultState = {
 
 export type RestCap = {
   cap_id?: string | null;
+  /** The bytes that hash to `cap_id` (the vault's `idData`). */
+  cap_data?: string | null;
   cap_type?: string | null;
   absolute_cap?: string | null;
   relative_cap_wad?: string | null;
@@ -253,6 +255,7 @@ export function adapterTypeName(kind: string | null | undefined): string | null 
   if (!kind) return null;
   if (kind.startsWith('morpho_market_v1')) return 'MorphoMarketV1Adapter';
   if (kind.startsWith('morpho_vault_v2')) return 'MorphoVaultV2Adapter';
+  if (kind.startsWith('midnight')) return 'MidnightAdapter';
   if (kind.startsWith('morpho_vault_v1') || kind.startsWith('meta_morpho')) return 'MetaMorphoAdapter';
   return kind;
 }

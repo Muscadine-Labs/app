@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { zeroAddress } from 'viem';
-import { gatesOpenFrom, resolveDepositBlocked, resolveDepositEligibility } from '@/lib/vault-gates';
+import { depositAccessNoticeKey, gatesOpenFrom, resolveDepositBlocked, resolveDepositEligibility } from '@/lib/vault-gates';
 import { getRegistryVaultList } from '@/lib/vaults';
 
 describe('deposit gates', () => {
@@ -31,5 +31,19 @@ describe('gatesOpenFrom', () => {
     const gate = '0x0000000000000000000000000000000000000abc';
     expect(gatesOpenFrom({ a: zeroAddress, b: gate, c: null })).toEqual({ a: true, b: false, c: null });
     expect(gatesOpenFrom(undefined)).toBeUndefined();
+  });
+});
+
+describe('depositAccessNoticeKey', () => {
+  it('changes with the wallet and the refused vaults, not their order', () => {
+    const key = depositAccessNoticeKey('0xAb', new Set(['0x2', '0x1']));
+    expect(key).toBe(depositAccessNoticeKey('0xab', new Set(['0x1', '0x2'])));
+    expect(key).not.toBe(depositAccessNoticeKey('0xcd', new Set(['0x1', '0x2'])));
+    expect(key).not.toBe(depositAccessNoticeKey('0xab', new Set(['0x1'])));
+  });
+
+  it('is null without a wallet or a refusal', () => {
+    expect(depositAccessNoticeKey(undefined, new Set(['0x1']))).toBeNull();
+    expect(depositAccessNoticeKey('0xab', new Set())).toBeNull();
   });
 });

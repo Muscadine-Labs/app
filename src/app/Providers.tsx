@@ -17,6 +17,7 @@ import { ThemeProvider, useTheme } from '../contexts/ThemeContext'
 import { AdvisoryAgreementProvider } from '../contexts/AdvisoryAgreementContext'
 import { ErrorBoundary } from '../components/common/ErrorBoundary'
 import { AdvisoryAgreementModal } from '../components/features/wallet/AdvisoryAgreementModal'
+import { DepositAccessModal } from '../components/features/vault/DepositAccessModal'
 import { logger } from '../lib/logger'
 
 type Props = {
@@ -102,6 +103,7 @@ export function Providers({ children, initialState }: Props) {
                       <VaultDataProvider>
                         <TransactionProvider>
                           <AdvisoryAgreementModal />
+                          <DepositAccessModal />
                           {children}
                         </TransactionProvider>
                       </VaultDataProvider>

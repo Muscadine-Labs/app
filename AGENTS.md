@@ -68,4 +68,6 @@ npm run lint     # ESLint (local before push; GitHub CI)
 npm test         # Vitest unit tests (src/**/*.test.ts)
 ```
 
+- **Midnight adapter** (`src/lib/midnight-adapter.ts`): fixed-rate loans (linked on markets.morpho.org, not app.morpho.org), never withdraw liquidity and never part of a force withdraw. Loan-length caps read 0 on the vault; compute usage from the loans. The headline APY counts them (`midnightAdapterApy`). See CLAUDE.md.
+- **Deposit gate:** a refused wallet gets one popup (`DepositAccessModal`) and a withdraw-only vault panel. See CLAUDE.md → Deposit gates.
 - **Privacy:** no optional analytics or telemetry. AppKit `features.analytics: false`; our own Base Account connector sets `telemetry: false` (AppKit's default would send it) and is lazy, like our Coinbase Wallet connector (`lazy-connectors.ts`: kept out of mount-time reconnect so each SDK loads only when used); `@coinbase/wallet-sdk` 4.4.0 (no telemetry); npm scripts set `NEXT_TELEMETRY_DISABLED=1`. AppKit's font variables are `inherit` (the modal uses the page's Figtree), so no `fonts.reown.com` requests. Reown's mandatory connection events are the only remaining usage data. Do not add analytics.

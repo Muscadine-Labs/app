@@ -148,6 +148,22 @@ export const ACCESS_REQUEST_EMAIL = 'muscadinelabs@gmail.com';
 /** Shown when the send-assets gate says this wallet cannot deposit. */
 export const DEPOSIT_GATE_MESSAGE = `This wallet is not whitelisted to deposit into this vault. Request access by emailing ${ACCESS_REQUEST_EMAIL}. Withdrawals stay open.`;
 
+/** localStorage key holding the last wallet + vault set the deposit-access notice was closed for. */
+export const DEPOSIT_ACCESS_NOTICE_STORAGE_KEY = 'deposit-access-notice';
+
+/**
+ * Identifies one deposit-access notice: this wallet and the vaults it cannot deposit into. The
+ * notice comes back for another wallet, or when the set of refused vaults changes. Null when
+ * nothing is refused.
+ */
+export function depositAccessNoticeKey(
+  wallet: string | undefined,
+  blockedVaultAddresses: ReadonlySet<string>
+): string | null {
+  if (!wallet || blockedVaultAddresses.size === 0) return null;
+  return `${wallet.toLowerCase()}:${[...blockedVaultAddresses].sort().join(',')}`;
+}
+
 /** Query key prefix for the vault and wallet gate reads. */
 export const VAULT_DEPOSIT_GATES_QUERY_KEY = ['vault-deposit-gates'] as const;
 

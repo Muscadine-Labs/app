@@ -52,7 +52,7 @@ export interface VaultPendingInput {
         __typename?: string | null;
         functionName?: string | null;
         cap?: NumericLike;
-        config?: { id?: string | null; type?: string | null } | null;
+        config?: { id?: string | null; type?: string | null; label?: string | null } | null;
         isAllocator?: boolean | null;
         managementFee?: NumericLike;
         performanceFee?: NumericLike;
@@ -77,11 +77,12 @@ function readableFunctionName(name: string): string {
 }
 
 function capTargetLabel(
-  config: { id?: string | null; type?: string | null } | null | undefined,
+  config: { id?: string | null; type?: string | null; label?: string | null } | null | undefined,
   labels: ReadonlyMap<string, string>
 ): string {
   const known = config?.id ? labels.get(config.id.toLowerCase()) : undefined;
   if (known) return known;
+  if (config?.label) return config.label;
   switch (config?.type) {
     case 'MarketV1':
       return 'a market';
