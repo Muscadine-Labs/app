@@ -60,7 +60,7 @@ export function DepositAccessModal() {
     <Modal
       isOpen={isOpen}
       onClose={close}
-      title="Deposits need approval"
+      title="Deposits are limited"
       closeOnOverlayClick
       layout="sheet"
       panelClassName="sm:max-w-md"
