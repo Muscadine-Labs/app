@@ -143,10 +143,9 @@ export function resolveDepositBlocked(
   return blocked;
 }
 
-export const ACCESS_REQUEST_EMAIL = 'muscadinelabs@gmail.com';
-
 /** Shown when the send-assets gate says this wallet cannot deposit. */
-export const DEPOSIT_GATE_MESSAGE = `This wallet is not whitelisted to deposit into this vault. Request access by emailing ${ACCESS_REQUEST_EMAIL}. Withdrawals stay open.`;
+export const DEPOSIT_GATE_MESSAGE =
+  'This wallet is not whitelisted to deposit into this vault. Withdrawals stay open.';
 
 /** localStorage key holding the last wallet + vault set the deposit-access notice was closed for. */
 export const DEPOSIT_ACCESS_NOTICE_STORAGE_KEY = 'deposit-access-notice';
