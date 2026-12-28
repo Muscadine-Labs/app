@@ -40,15 +40,7 @@ Open [http://localhost:3000](http://localhost:3000) to view the application.
 
 ## Security
 
-**Reporting Security Vulnerabilities**
-
-If you discover a security vulnerability, please report it responsibly:
-
-1. **Do NOT** open a public GitHub issue
-2. Email security concerns to: [muscadinelabs@gmail.com](mailto:muscadinelabs@gmail.com)
-3. Include details about the vulnerability, steps to reproduce, and potential impact
-
-We will acknowledge receipt within 48 hours and provide an assessment within 7 days.
+This project is provided as is, with no support and no security contact. See [SECURITY.md](SECURITY.md).
 
 **Security Best Practices**
 

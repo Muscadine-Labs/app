@@ -110,6 +110,9 @@ still daily on all four registry vaults. In the spec but not in these notes befo
   withdraw, redeem in kind) with max assets and penalty. Not used yet. Useful for an in-kind redemption preview.
   It is an indexed quote, so the send path must keep reading the chain.
 
+**Re-checked 2026-12-28:** shutdown date unchanged, every route the app reads answers, none is deprecated,
+and token price history is still a 404.
+
 The send path never depends on any of these: amounts, gates, caps and force plans are read on
 chain at send time.
 

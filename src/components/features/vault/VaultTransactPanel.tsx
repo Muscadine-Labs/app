@@ -17,7 +17,7 @@ import {
   formatVaultDetailTokenAmount,
 } from '@/lib/formatter';
 import { usePrices } from '@/contexts/PriceContext';
-import { ACCESS_REQUEST_EMAIL, DEPOSIT_GATE_MESSAGE } from '@/lib/vault-gates';
+import { DEPOSIT_GATE_MESSAGE } from '@/lib/vault-gates';
 import { ConnectButton } from '@/components/features/wallet';
 import { parseTransactionAmount } from '@/lib/liquidity-utils';
 import {
@@ -45,10 +45,6 @@ interface VaultTransactPanelProps {
   /** A successful gate read says this wallet cannot deposit. */
   depositGateBlocked: boolean;
 }
-
-/** The gate message with its email turned into a mailto link (one source: `DEPOSIT_GATE_MESSAGE`). */
-const [GATE_MESSAGE_BEFORE_EMAIL, GATE_MESSAGE_AFTER_EMAIL] =
-  DEPOSIT_GATE_MESSAGE.split(ACCESS_REQUEST_EMAIL);
 
 function amountUsdValue(amount: string, priceUsd: number | null): number {
   const parsed = parseFloat(amount);
@@ -317,19 +313,12 @@ export function VaultTransactPanel({
             )}
             {gateBlocked && !vaultClosed && isConnected && !reviewOpen && (
               <p className="mt-2 text-xs text-[var(--foreground-muted)]">
-                {GATE_MESSAGE_BEFORE_EMAIL}
-                <a
-                  href={`mailto:${ACCESS_REQUEST_EMAIL}`}
-                  className="underline hover:text-[var(--foreground)]"
-                >
-                  {ACCESS_REQUEST_EMAIL}
-                </a>
-                {GATE_MESSAGE_AFTER_EMAIL}
+                {DEPOSIT_GATE_MESSAGE}
               </p>
             )}
             {showAmountWarnings && tx.depositCapFull && !depositsDisabled && (
               <p className="mt-2 text-xs text-[var(--warning)]">
-                This vault is at its deposit cap right now. Try again later, or contact {ACCESS_REQUEST_EMAIL}.
+                This vault is at its deposit cap right now. Try again later.
               </p>
             )}
             {showAmountWarnings && tx.exceedsDepositCap && tx.depositCapRaw !== null && !tx.depositCapFull && (
@@ -342,7 +331,7 @@ export function VaultTransactPanel({
             {showAmountWarnings && tx.depositCapAppliedRaw !== null && (
               <p className="mt-2 text-xs text-[var(--warning)]">
                 Lowered to {formatDepositCap(tx.depositCapAppliedRaw)}, the most this vault can
-                accept right now because of its deposit caps. Contact {ACCESS_REQUEST_EMAIL} for more information.
+                accept right now because of its deposit caps.
               </p>
             )}
           </div>

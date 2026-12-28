@@ -10,7 +10,6 @@ import { useTransactionState } from '@/contexts/TransactionContext';
 import { useVaultData } from '@/contexts/VaultDataContext';
 import { useVaultDepositGates } from '@/hooks/useVaultDepositGates';
 import {
-  ACCESS_REQUEST_EMAIL,
   DEPOSIT_ACCESS_NOTICE_STORAGE_KEY,
   depositAccessNoticeKey,
 } from '@/lib/vault-gates';
@@ -61,7 +60,7 @@ export function DepositAccessModal() {
     <Modal
       isOpen={isOpen}
       onClose={close}
-      title="Deposits need approval"
+      title="Deposits are limited"
       closeOnOverlayClick
       layout="sheet"
       panelClassName="sm:max-w-md"
@@ -80,13 +79,6 @@ export function DepositAccessModal() {
           ))}
         </ul>
         <p>You can still look at every vault, see your positions and withdraw.</p>
-        <p>
-          To request access, email{' '}
-          <a href={`mailto:${ACCESS_REQUEST_EMAIL}`} className="underline hover:text-[var(--foreground)]">
-            {ACCESS_REQUEST_EMAIL}
-          </a>
-          .
-        </p>
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button variant="primary" onClick={close} fullWidth>
             Continue

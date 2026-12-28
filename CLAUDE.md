@@ -546,7 +546,7 @@ Plain web app on Base, like Fintech-vault-project: no Base App / mini-app integr
 
 There is no allowlist in the app. `useVaultDepositGates` reads every registry vault on Base as soon as the app loads, and again for the wallet as soon as it connects. It calls `canSendAssets(wallet)`, the same check `deposit` runs for the sender. `canReceiveShares` is abated on every registry vault, so the app does not read it. `canSendAssets` returns true when `sendAssetsGate` is unset, so removing or swapping that gate needs no app change or redeploy.
 
-- **Not whitelisted:** when a successful read says no, `DepositAccessModal` (mounted in `Providers`) says once which vaults refuse this wallet, that viewing and withdrawing stay open, and where to request access. It comes back for another wallet or when the set of refused vaults changes (`depositAccessNoticeKey`, localStorage), and never opens over the terms modal or a transaction. On the vault page the transact panel shows **Withdraw only** (no Deposit tab) with the gate message (`DEPOSIT_GATE_MESSAGE` / `ACCESS_REQUEST_EMAIL` in `vault-gates.ts`, the email as a link), which `TransactionFlow` also shows unchanged as the send-time error. A paused or deprecated vault keeps the Deposit tab with **Deposits are disabled**. The vault page passes `depositGateBlocked` down to the panel; every app-facing email uses `ACCESS_REQUEST_EMAIL`.
+- **Not whitelisted:** when a successful read says no, `DepositAccessModal` (mounted in `Providers`) says once which vaults refuse this wallet, and that viewing and withdrawing stay open. It comes back for another wallet or when the set of refused vaults changes (`depositAccessNoticeKey`, localStorage), and never opens over the terms modal or a transaction. On the vault page the transact panel shows **Withdraw only** (no Deposit tab) with the gate message (`DEPOSIT_GATE_MESSAGE` in `vault-gates.ts`), which `TransactionFlow` also shows unchanged as the send-time error. A paused or deprecated vault keeps the Deposit tab with **Deposits are disabled**. The vault page passes `depositGateBlocked` down to the panel. No contact email appears in the app or the repo.
 - **Deposit:** opens only after a successful read says yes. A vault with `sendAssetsGate` unset is open to everyone, including disconnected visitors. While the read loads, the vault page waits and deposits stay off. A failed read keeps it closed. A wallet that cannot deposit can still open a vault it holds shares in; deposit is disabled and withdraw stays open.
 - **Send-time check:** `depositToVaultV2` re-reads `canSendAssets` (`isWalletDepositBlocked`) before any approval. A successful no throws `VaultDepositBlockedError`, and `TransactionFlow` refreshes the gate queries so the button disables. A failed read does not block. Gate queries also refetch on window focus.
 - **Explorer list:** every registry vault (see Vault registry → Explorer visibility). While the gate reads load, the explorer shows a skeleton. Eligibility is `resolveDepositEligibility` in `vault-gates.ts`.
@@ -641,7 +641,7 @@ Do not bump without checking compatibility:
 
 ## Security
 
-- See `SECURITY.md` — report issues privately to muscadinelabs@gmail.com
+- See `SECURITY.md`: provided as is, no support or security contact
 - Users sign all transactions in their wallet
 - No private keys in the repo; env vars for RPC and WalletConnect only (local `.env` / Vercel — never GitHub Actions)
 
